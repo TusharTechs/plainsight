@@ -1,0 +1,263 @@
+{
+  "01": {
+    "type": "pay_or_quit",
+    "state": "CA",
+    "issued": "2026-11-16",
+    "deadline": "2026-11-19",
+    "amount": "2,150.00",
+    "pii": {
+      "person": [
+        "Maria Delgado-Reyes"
+      ],
+      "landlord": [
+        "Harborview Property Group LLC",
+        "Daniel Whitcomb"
+      ],
+      "address": [
+        "4821 Alder Creek Rd, Apt 3B, Fresno, CA 93726"
+      ],
+      "phone": [
+        "(559) 555-0142"
+      ],
+      "email": [],
+      "account": [
+        "Unit Ledger #HV-20931"
+      ],
+      "case": []
+    }
+  },
+  "02": {
+    "type": "rent_demand_14day",
+    "state": "NY",
+    "issued": "2026-11-10",
+    "deadline": "2026-11-24",
+    "amount": "1,875.50",
+    "pii": {
+      "person": [
+        "Kwame Asante",
+        "Abena Asante"
+      ],
+      "landlord": [
+        "Riverside Gardens Associates",
+        "Linda Park"
+      ],
+      "address": [
+        "117 Halsey Street, Apt 5F, Brooklyn, NY 11216"
+      ],
+      "phone": [
+        "(718) 555-0199"
+      ],
+      "email": [
+        "lpark@riversidegardens.example"
+      ],
+      "account": [
+        "Tenant ID RG-55812"
+      ],
+      "case": []
+    }
+  },
+  "03": {
+    "type": "unlawful_detainer_summons",
+    "state": "CA",
+    "issued": "2026-11-12",
+    "deadline": "2026-11-19",
+    "amount": "",
+    "pii": {
+      "person": [
+        "Jordan Ellis"
+      ],
+      "landlord": [
+        "Sunbelt Rentals Holdings Inc."
+      ],
+      "address": [
+        "902 W. Olive Ave, Unit 12, Burbank, CA 91506"
+      ],
+      "phone": [
+        "(818) 555-0177"
+      ],
+      "email": [],
+      "account": [],
+      "case": [
+        "26UDBK04417"
+      ]
+    }
+  },
+  "04": {
+    "type": "rent_increase",
+    "state": "CA",
+    "issued": "2026-11-01",
+    "deadline": "2027-01-01",
+    "amount": "1,940.00",
+    "pii": {
+      "person": [
+        "Priya Natarajan"
+      ],
+      "landlord": [
+        "Oakmont Residential"
+      ],
+      "address": [
+        "35 Cedar Loop, Apt 210, Sacramento, CA 95816"
+      ],
+      "phone": [
+        "(916) 555-0123"
+      ],
+      "email": [
+        "leasing@oakmont.example"
+      ],
+      "account": [
+        "Lease No. OAK-7731-210"
+      ],
+      "case": []
+    }
+  },
+  "05": {
+    "type": "cure_or_quit",
+    "state": "NY",
+    "issued": "2026-11-15",
+    "deadline": "2026-11-25",
+    "amount": "",
+    "pii": {
+      "person": [
+        "Tomasz Wrobel"
+      ],
+      "landlord": [
+        "Elm Court Realty Corp"
+      ],
+      "address": [
+        "2440 Grand Concourse, Apt 2C, Bronx, NY 10458"
+      ],
+      "phone": [
+        "(347) 555-0110"
+      ],
+      "email": [],
+      "account": [],
+      "case": []
+    }
+  },
+  "06": {
+    "type": "termination_60day",
+    "state": "CA",
+    "issued": "2026-11-05",
+    "deadline": "2027-01-04",
+    "amount": "",
+    "pii": {
+      "person": [
+        "Samuel Okafor",
+        "Grace Okafor"
+      ],
+      "landlord": [
+        "Pacific Crest Homes"
+      ],
+      "address": [
+        "718 Juniper Way, Oakland, CA 94610"
+      ],
+      "phone": [
+        "(510) 555-0166"
+      ],
+      "email": [],
+      "account": [],
+      "case": []
+    }
+  },
+  "07": {
+    "type": "notice_of_entry",
+    "state": "CA",
+    "issued": "2026-11-17",
+    "deadline": "2026-11-20",
+    "amount": "",
+    "pii": {
+      "person": [
+        "Lucia Ferreira"
+      ],
+      "landlord": [
+        "Bayline Apartments"
+      ],
+      "address": [
+        "1503 Mission Bay Blvd, Apt 804, San Francisco, CA 94158"
+      ],
+      "phone": [
+        "(415) 555-0108"
+      ],
+      "email": [],
+      "account": [],
+      "case": []
+    }
+  },
+  "08": {
+    "type": "benefits_renewal",
+    "state": "NY",
+    "issued": "2026-11-09",
+    "deadline": "2026-12-09",
+    "amount": "",
+    "pii": {
+      "person": [
+        "Rosa Martinez"
+      ],
+      "landlord": [],
+      "address": [
+        "88 Oak Hill Ave, Yonkers, NY 10701"
+      ],
+      "phone": [
+        "(914) 555-0187"
+      ],
+      "email": [],
+      "account": [
+        "Case No. 004417-SNAP-2291",
+        "Client ID 77-310-2290"
+      ],
+      "case": []
+    }
+  },
+  "09": {
+    "type": "medical_bill",
+    "state": "CA",
+    "issued": "2026-11-03",
+    "deadline": "2026-12-03",
+    "amount": "642.18",
+    "pii": {
+      "person": [
+        "Ethan Brooks"
+      ],
+      "landlord": [],
+      "address": [
+        "4410 Laurel Canyon Dr, San Diego, CA 92117"
+      ],
+      "phone": [
+        "(858) 555-0131"
+      ],
+      "email": [
+        "billing@mesaviewhealth.example"
+      ],
+      "account": [
+        "Account #MV-88213-04",
+        "DOB 03/14/1987"
+      ],
+      "case": []
+    }
+  },
+  "10": {
+    "type": "school_notice",
+    "state": "NY",
+    "issued": "2026-11-13",
+    "deadline": "2026-12-01",
+    "amount": "",
+    "pii": {
+      "person": [
+        "Amira Haddad",
+        "Youssef Haddad"
+      ],
+      "landlord": [],
+      "address": [
+        "63 Linden Street, Rochester, NY 14620"
+      ],
+      "phone": [
+        "(585) 555-0154"
+      ],
+      "email": [],
+      "account": [
+        "Student ID 2031-44718"
+      ],
+      "case": []
+    }
+  }
+}

@@ -1,0 +1,20 @@
+# Local-only research and analysis (never commit)
+research/
+
+# Secrets and local config
+.env
+.env.*
+!.env.example
+
+# Dependencies and build output
+node_modules/
+dist/
+.firebase/
+*.log
+
+# OCR language data cached by local test runs (will be self-hosted deliberately later)
+poc/eng.traineddata
+
+# Editor / OS / local tooling
+.DS_Store
+.vscode/

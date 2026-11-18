@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Plainsight Day-1 PoC</title>
+<style>
+  :root { --bg:#fafaf7; --fg:#1b1b1b; --muted:#666; --line:#ddd; --ok:#1a7f37; --bad:#c62828; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#151515; --fg:#eee; --muted:#aaa; --line:#333; } }
+  body { background:var(--bg); color:var(--fg); font:14px/1.45 system-ui, sans-serif; margin:24px; }
+  button { font:inherit; padding:8px 14px; margin-right:8px; cursor:pointer; }
+  pre { background:rgba(127,127,127,.12); padding:10px; overflow:auto; max-height:260px; }
+  table { border-collapse:collapse; margin-top:12px; } td,th { border:1px solid var(--line); padding:4px 8px; text-align:left; }
+  .ok { color:var(--ok); font-weight:600 } .bad { color:var(--bad); font-weight:600 } .muted { color:var(--muted) }
+</style>
+</head>
+<body>
+  <h1>Plainsight — Day-1 proof-of-concepts</h1>
+  <p class="muted">Synthetic fictional notices only. Tests on-device extraction, OCR, redaction and the cloud baseline.</p>
+  <div id="status">Checking on-device model…</div>
+  <p>
+    <button id="prep">1 · Prepare on-device model</button>
+    <button id="run">2 · Run all PoCs</button>
+    <button id="dl">Download results</button>
+  </p>
+  <div id="summary"></div>
+  <h3>Log</h3>
+  <pre id="log"></pre>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

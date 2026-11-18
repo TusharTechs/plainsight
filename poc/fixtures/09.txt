@@ -1,0 +1,13 @@
+MESA VIEW HEALTH - PATIENT STATEMENT
+
+Statement date: November 3, 2026
+Patient: Ethan Brooks   DOB 03/14/1987
+Account #MV-88213-04
+4410 Laurel Canyon Dr, San Diego, CA 92117
+
+Date of service: September 22, 2026 - Emergency Department visit
+Total charges: $3,210.90
+Insurance payments/adjustments: -$2,568.72
+PATIENT BALANCE DUE: $642.18
+
+Please pay by December 3, 2026. If you cannot pay in full, you may be eligible for financial assistance or a payment plan. Call (858) 555-0131 or email billing@mesaviewhealth.example.
