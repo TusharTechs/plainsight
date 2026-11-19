@@ -7,7 +7,26 @@ Plainsight reads a photographed letter **on-device**: OCR, then Gemini Nano thro
 Built for #BuildHybridAI 2026 with Firebase AI Logic hybrid inference.
 
 ## Repository layout
-- `poc/` — Day-1 proof-of-concept harness: on-device extraction, OCR, redaction and cloud baseline on 10 fictional notices. Results in [`poc/DAY1-RESULTS.md`](poc/DAY1-RESULTS.md).
+- `web/` — the Plainsight web app (React + Vite): capture, on-device OCR and extraction, deadline card with source-line confirmation, Privacy Ledger, cloud explanation on redacted text, local restore, offline queue.
+- `poc/` — proof-of-concept harness: on-device extraction, OCR, redaction, injection and phone-photo tests on 18 fictional notices. Results in [`poc/DAY1-RESULTS.md`](poc/DAY1-RESULTS.md).
+
+## How work is routed
+| Step | Data | Where it runs |
+|---|---|---|
+| OCR | photo | on device (Tesseract, self-hosted, works offline) |
+| Extract deadline, amount, action | raw text | on device only (`ONLY_ON_DEVICE`, Gemini Nano) |
+| Find names, companies, addresses, IDs | raw text | on device only; without Nano: rules + user-reviewed suggestions |
+| Extract facts when Nano is unavailable | redacted text | `PREFER_ON_DEVICE`; the cloud fallback only ever sees redacted text |
+| Explain options | redacted text | cloud (`ONLY_IN_CLOUD`), queued while offline |
+| Restore names in the answer | token map | on device |
+
+## Run the app (web)
+```bash
+cd web
+cp .env.example .env.local   # Firebase web config + App Check debug token
+npm install
+npm run dev                  # http://localhost:5178
+```
 
 ## Run the PoC (web)
 Requirements: desktop Chrome with Gemini Nano available (see Chrome's Prompt API hardware requirements) and the `prompt-api-for-gemini-nano-multimodal-input` flag enabled.

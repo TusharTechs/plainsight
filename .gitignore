@@ -21,3 +21,6 @@ poc/eng.traineddata
 
 # Vendored OCR runtime (copied from node_modules by poc/tools/vendor-ocr.mjs)
 poc/public/tesseract/
+
+# Vendored OCR runtime for the web app
+web/public/tesseract/

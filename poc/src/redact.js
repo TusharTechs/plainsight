@@ -5,7 +5,7 @@ const PATTERNS = [
   // Phone numbers, tolerating OCR line wraps, dash variants and OCR digit confusions (S/5, O/0, I/l/1, B/8).
   ['PHONE', /\(?\b[\dSOIlB]{3}\)?[\s.\-‐-―]*[\dSOIlB]{3}[\s.\-‐-―]*\n?\s*[\dSOIlB]{3}\d\b/g],
   // Bare local numbers (555-0166), also across a line wrap.
-  ['PHONE', /\b\d{3}[\s.\-‐-―]*\n?\s*\d{4}\b/g],
+  ['PHONE', /(?:\(\s*[\dSOIlB]{2,4}\s*\)[\s.\-]*)?\b\d{3}[\s.\-‐-―]*\n?\s*\d{4}\b/g],
   ['DOB', /\bDOB[:\s]*\d{1,2}\/\d{1,2}\/\d{2,4}/gi],
   // Labelled identifiers: "Account #MV-88213-04", "Case No. 004417-SNAP-2291", "Tenant ID RG-55812" ...
   ['ID', /\b(?:Account|Acct|Case\s*(?:No\.?|Number)|Client\s*ID|Student\s*ID|Tenant\s*ID|Lease\s*No\.?|Unit\s*Ledger)\s*[#:.]?\s*[A-Z0-9][A-Z0-9\-]{3,}/gi],
