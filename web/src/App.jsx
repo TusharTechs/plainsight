@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { readImage, cropLines } from './core/ocr.js';
 import { regexRedact, applyEntities, nameCandidates, TokenMap } from './core/redact.js';
-import { deviceModelStatus, prepareDeviceModel, extractOnDevice, findEntitiesOnDevice, extractFromRedacted, explainInCloud } from './core/ai.js';
+import { deviceModelStatus, prepareDeviceModel, extractOnDevice, findEntitiesOnDevice, extractFromRedacted, explainInCloud, findOfficialHelp, urgencyFor } from './core/ai.js';
 import { daysUntil, formatLong, linesForDate, reminderIcs } from './core/dates.js';
 import { enqueue, drain, pending } from './core/queue.js';
 
@@ -127,7 +127,8 @@ export default function App() {
     const d = c.confirmedDeadline || c.facts?.deadline;
     const locale = (LANGS.find(([n]) => n === language) || LANGS[0])[1];
     // The weekday/date wording is computed on the device, so the model never has to do date arithmetic.
-    const job = { caseId: c.id, redactedText: c.redacted, facts: { ...c.facts, deadline: d, deadline_text: d ? formatLong(d, locale) : '' }, region, language };
+    const job = { caseId: c.id, redactedText: c.redacted, region, language,
+      facts: { ...c.facts, deadline: d, deadline_text: d ? formatLong(d, locale) : '', urgency: urgencyFor(c.facts?.doc_type, d ? daysUntil(d) : null) } };
     if (!online) { enqueue(job); update({ queued: true }); return; }
     update({ explaining: true });
     try { const r = await explainInCloud(job); update({ explanation: r.json, explanationSource: r.source, explanationLanguage: language }); }
@@ -218,7 +219,7 @@ export default function App() {
               <div className="row"><span className="kicker">{c.facts.doc_type.replace(/_/g, ' ')}</span><Badge source={c.factsSource} /></div>
               {deadline ? <>
                 <h2 className="due">{left < 0 ? `Deadline passed ${-left} day${left === -1 ? '' : 's'} ago` : left === 0 ? 'Due today' : `${left} day${left === 1 ? '' : 's'} left`}</h2>
-                <p className="date">{c.facts.deadline_reason || 'Respond'} by <b>{formatLong(deadline)}</b></p>
+                <p className="date">{(c.facts.deadline_reason || 'Respond').replace(/[.\s]+$/, '')} by <b>{formatLong(deadline)}</b></p>
               </> : <h2 className="due calm">No deadline found</h2>}
               {c.facts.amount_due && <p className="amount">Amount: <b>${c.facts.amount_due}</b></p>}
               <p>{c.facts.action}</p>
@@ -279,6 +280,20 @@ export default function App() {
                   <h4>{t.help}</h4>
                   <ul>{c.explanation.get_help.map((s, i) => <li key={i}>{restore(s)}</li>)}</ul>
                   <p className="fine">{restore(c.explanation.caution)} {t.restored}</p>
+                  {!c.help && <button disabled={c.helpLoading || !online} onClick={async () => {
+                    update({ helpLoading: true });
+                    try { update({ help: await findOfficialHelp({ docType: c.facts.doc_type, region, language }) }); }
+                    catch (e) { update({ helpError: String(e.message || e) }); } finally { update({ helpLoading: false }); }
+                  }}>{c.helpLoading ? 'Searching…' : `🔎 Find official help in ${region}`}</button>}
+                  {c.helpError && <p className="error">{c.helpError}</p>}
+                  {c.help && (
+                    <div className="help">
+                      <div className="row"><h4>Official help</h4><span className="fine">Searched with only: “{c.facts.doc_type.replace(/_/g, ' ')}”, {region}</span></div>
+                      <p className="helptext">{c.help.text}</p>
+                      {c.help.sources.length > 0 && <ul className="sources">{c.help.sources.map((s) => <li key={s.uri}><a href={s.uri} target="_blank" rel="noreferrer">{s.title}</a></li>)}</ul>}
+                      {c.help.searchEntryPointHtml && <iframe className="suggestions" title="Google Search suggestions" sandbox="allow-popups allow-popups-to-escape-sandbox" srcDoc={c.help.searchEntryPointHtml} />}
+                    </div>
+                  )}
                 </div>
               )}
             </section>
