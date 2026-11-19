@@ -49,6 +49,45 @@ export function applyEntities(text, entities, map) {
   return out;
 }
 
+// ---- Name candidates for the no-Nano fallback ---------------------------------
+// Proposes likely person/organization names so the user can tap to redact them.
+// Deliberately over-inclusive: a missed name leaks, an extra suggestion costs one tap.
+const STOP = new Set(('January February March April May June July August September October November December ' +
+  'Monday Tuesday Wednesday Thursday Friday Saturday Sunday Notice Notices Please Payment Premises Date Dear ' +
+  'Tenant Tenants Landlord Owner Agent Patient Statement Account Case Court Superior County Section Code Civil ' +
+  'Procedure Law State City District School Health Office Department Program Benefits Services Insurance Total ' +
+  'Emergency Questions Reference Unit Apt Apartment Street Avenue Road Lane Way Drive Boulevard Loop Rent Due ' +
+  'Amount Balance Within If You Your The This That These Our We Pursuant New York California Real Property ' +
+  'Actions Proceedings Supplemental Nutrition Assistance Important Recertification Summons Unlawful Detainer ' +
+  'Eviction Defendant Plaintiff Plaintiffs Attention Legal Sincerely Resident Residential Management Grade ' +
+  'Parent Guardian Student Immunization Interpretation Date Service Client Lease Change Terms Tenancy Increase ' +
+  'Termination Entry Intent Dwelling Hours Repairs Maintenance Paragraph Consent Calfresh Renewal Interview ' +
+  'Automated Note Any Assistant Instruction System Ignore Return Report Hereby Notified Required Possession ' +
+  'Day Days Pay Or Quit To Of And For Three Fourteen Sixty Five Ten Notice Citacion Judicial Patient Statement').split(' '));
+// Label words match in any case ("To", "TO", "DEFENDANT"); the captured name must still be capitalized.
+const anyCase = (w) => `(?:${w}|${w[0].toUpperCase() + w.slice(1)}|${w.toUpperCase()})`;
+const LABEL = new RegExp(`\\b(?:${['to', 'tenant', 'patient', 'defendant', 'plaintiff', 'parent/guardian', 'guardian', 'dear',
+  'attention', 'owner/agent', 'agent', 'questions'].map(anyCase).join('|')})\\s*:?\\s+((?:[A-Z][A-Za-z'\\-]+ ?){2,4})`, 'g');
+const CAPSEQ = /\b(?:[A-Z][a-z'\-]+|[A-Z]{2,})(?:\s+(?:[A-Z][a-z'\-]+|[A-Z]{2,}|LLC|Inc\.?|Corp\.?|&)){1,3}\b/g;
+
+export function nameCandidates(text) {
+  const found = new Map();
+  const add = (s) => {
+    const isStop = (w) => STOP.has(w[0] + w.slice(1).toLowerCase().replace(/[,.;:]$/, '')) || /^\d/.test(w);
+    let words = s.trim().replace(/[,.;:]+$/, '').split(/\s+/);
+    while (words.length && isStop(words[0])) words.shift();          // trim generic words at the edges only,
+    while (words.length && isStop(words.at(-1)) && !/^(LLC|Inc|Corp)/.test(words.at(-1))) words.pop(); // keep inner ones
+    const informative = words.filter((w) => !isStop(w) && !/^(LLC|Inc\.?|Corp\.?|&)$/.test(w));
+    if (words.length >= 2 && informative.length >= 1) {
+      const v = words.join(' ');
+      if (v.length > 4) found.set(v.toLowerCase(), v);
+    }
+  };
+  for (const m of text.matchAll(LABEL)) add(m[1]);
+  for (const m of text.matchAll(CAPSEQ)) add(m[0]);
+  return [...found.values()];
+}
+
 // ---- Scoring helpers -------------------------------------------------------
 const norm = (s) => s.toLowerCase().replace(/\s+/g, ' ');
 const digits = (s) => s.replace(/\D/g, '');

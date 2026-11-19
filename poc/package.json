@@ -4,7 +4,9 @@
   "version": "0.0.1",
   "type": "module",
   "scripts": {
+    "predev": "node tools/vendor-ocr.mjs",
     "dev": "vite --port 5177 --strictPort",
+    "prebuild": "node tools/vendor-ocr.mjs",
     "build": "vite build"
   },
   "dependencies": {
