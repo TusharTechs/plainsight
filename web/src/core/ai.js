@@ -102,13 +102,15 @@ export const extractFromRedacted = (redactedText) => run(hybrid(EXTRACT_SCHEMA),
 
 // Grounded lookup of official, current help resources. Sends ONLY the letter type and the state:
 // no letter text, no placeholders, nothing about the person.
-export async function findOfficialHelp({ docType, region, language }) {
+export async function findOfficialHelp({ docType, region, place, language }) {
+  // `place` is optional and typed by the user (never extracted from the letter).
+  const where = place ? `${place}, ${region}` : region;
   const model = getGenerativeModel(ai, {
     mode: InferenceMode.ONLY_IN_CLOUD,
     inCloudParams: { model: CLOUD_MODEL, tools: [{ googleSearch: {} }], generationConfig: { temperature: 0 } },
   });
   const t = performance.now();
-  const r = await model.generateContent(`Using Google Search, list up to 4 official or nonprofit resources (court self-help centers, legal aid organizations, government agencies) that help people in ${region} who received a "${docType.replace(/_/g, ' ')}". For each, one line in ${language}: the name, what it helps with, and how to reach it. Only include resources you found in search results; do not invent phone numbers.`);
+  const r = await model.generateContent(`Using Google Search, list up to 4 official or nonprofit resources (court self-help centers, legal aid organizations, government agencies) that help people in ${where} who received a "${docType.replace(/_/g, ' ')}". For each, one line in ${language}: the name, what it helps with, and how to reach it. Only include resources you found in search results; do not invent phone numbers.`);
   const cand = r.response.candidates?.[0];
   const gm = cand?.groundingMetadata;
   return {

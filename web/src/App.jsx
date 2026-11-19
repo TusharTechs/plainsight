@@ -53,6 +53,7 @@ export default function App() {
   const [language, setLanguage] = useState('English');
   const [region, setRegion] = useState('California');
   const [ledgerOpen, setLedgerOpen] = useState(false);
+  const [place, setPlace] = useState('');
   const imgRef = useRef(null);
   const update = (patch) => setCase((prev) => ({ ...prev, ...(typeof patch === 'function' ? patch(prev) : patch) }));
   const step = (label, state, note) => setSteps((s) => { const o = s.filter((x) => x.label !== label); const i = s.findIndex((x) => x.label === label);
@@ -280,16 +281,19 @@ export default function App() {
                   <h4>{t.help}</h4>
                   <ul>{c.explanation.get_help.map((s, i) => <li key={i}>{restore(s)}</li>)}</ul>
                   <p className="fine">{restore(c.explanation.caution)} {t.restored}</p>
+                  {!c.help && <label className="place">City or county (optional — the only extra detail sent to search)
+                    <input value={place} onChange={(e) => setPlace(e.target.value)} placeholder="e.g. Fresno" /></label>}
                   {!c.help && <button disabled={c.helpLoading || !online} onClick={async () => {
-                    update({ helpLoading: true });
-                    try { update({ help: await findOfficialHelp({ docType: c.facts.doc_type, region, language }) }); }
+                    update({ helpLoading: true, helpPlace: place.trim() });
+                    try { update({ help: await findOfficialHelp({ docType: c.facts.doc_type, region, place: place.trim(), language }) }); }
                     catch (e) { update({ helpError: String(e.message || e) }); } finally { update({ helpLoading: false }); }
                   }}>{c.helpLoading ? 'Searching…' : `🔎 Find official help in ${region}`}</button>}
                   {c.helpError && <p className="error">{c.helpError}</p>}
                   {c.help && (
                     <div className="help">
-                      <div className="row"><h4>Official help</h4><span className="fine">Searched with only: “{c.facts.doc_type.replace(/_/g, ' ')}”, {region}</span></div>
+                      <div className="row"><h4>Official help</h4><span className="fine">Searched with only: “{c.facts.doc_type.replace(/_/g, ' ')}”, {c.helpPlace ? `${c.helpPlace}, ` : ''}{region}</span></div>
                       <p className="helptext">{c.help.text}</p>
+                      <p className="fine">Found with Google Search. Check phone numbers and hours on each organization's own site.</p>
                       {c.help.sources.length > 0 && <ul className="sources">{c.help.sources.map((s) => <li key={s.uri}><a href={s.uri} target="_blank" rel="noreferrer">{s.title}</a></li>)}</ul>}
                       {c.help.searchEntryPointHtml && <iframe className="suggestions" title="Google Search suggestions" sandbox="allow-popups allow-popups-to-escape-sandbox" srcDoc={c.help.searchEntryPointHtml} />}
                     </div>
