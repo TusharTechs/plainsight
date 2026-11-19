@@ -24,3 +24,10 @@ poc/public/tesseract/
 
 # Vendored OCR runtime for the web app
 web/public/tesseract/
+
+# Apple app: Firebase config and local App Check debug token (never commit)
+apple/Config/GoogleService-Info.plist
+apple/Config/Secrets.xcconfig
+apple/build/
+apple/*.xcodeproj/xcuserdata/
+apple/*.xcodeproj/project.xcworkspace/xcuserdata/

@@ -8,6 +8,7 @@ Built for #BuildHybridAI 2026 with Firebase AI Logic hybrid inference.
 
 ## Repository layout
 - `web/` — the Plainsight web app (React + Vite): capture, on-device OCR and extraction, deadline card with source-line confirmation, Privacy Ledger, cloud explanation on redacted text, local restore, offline queue.
+- `apple/` — the Plainsight app for iPhone and Mac (SwiftUI, one codebase): Apple Vision OCR and Apple Foundation Models on-device, Firebase AI Logic for cloud steps on redacted text. On iOS 27 / macOS 27 the cloud fallback runs the same `@Generable` request through Firebase's Gemini adapter for Apple's `LanguageModelSession`.
 - `poc/` — proof-of-concept harness: on-device extraction, OCR, redaction, injection and phone-photo tests on 18 fictional notices. Results in [`poc/DAY1-RESULTS.md`](poc/DAY1-RESULTS.md).
 
 ## How work is routed
@@ -39,3 +40,12 @@ npm run dev                  # http://localhost:5177
 ```
 
 All test notices in `poc/fixtures/` are fictional; names, addresses, phone numbers and case numbers are invented.
+
+## Run the app (iPhone / Mac)
+Requires Xcode 27 and [XcodeGen](https://github.com/yonaskolb/XcodeGen). Apple's on-device model needs an Apple Intelligence device (iPhone 15 Pro or later, Apple silicon Mac); elsewhere the app uses rules plus a user name review, then the cloud on redacted text only.
+```bash
+cd apple
+# add Config/GoogleService-Info.plist from your Firebase project (not committed)
+xcodegen generate && open Plainsight.xcodeproj
+```
+For local runs, register an App Check debug token and pass it as the `AppCheckDebugToken` environment variable.

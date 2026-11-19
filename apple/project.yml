@@ -1,0 +1,41 @@
+name: Plainsight
+options:
+  bundleIdPrefix: dev.plainsight
+  deploymentTarget:
+    iOS: "26.0"
+    macOS: "26.0"
+packages:
+  Firebase:
+    url: https://github.com/firebase/firebase-ios-sdk
+    from: "12.19.0"
+targets:
+  Plainsight:
+    type: application
+    supportedDestinations: [iOS, macOS]
+    sources:
+      - path: Plainsight
+      - path: Config/GoogleService-Info.plist
+        optional: true
+        buildPhase: resources
+    dependencies:
+      - package: Firebase
+        product: FirebaseAILogic
+      - package: Firebase
+        product: FirebaseAppCheck
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.plainsight.app
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Plainsight
+        INFOPLIST_KEY_NSCameraUsageDescription: Plainsight reads letters you photograph. The photo stays on your device.
+        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: Choose a photo of a letter to read it on your device.
+        SWIFT_VERSION: "6.0"
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        ENABLE_APP_SANDBOX: YES
+        ENABLE_OUTGOING_NETWORK_CONNECTIONS: YES
+        ENABLE_USER_SELECTED_FILES: readonly
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_STYLE: Manual
+        DEVELOPMENT_TEAM: ""
