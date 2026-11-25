@@ -8,7 +8,7 @@ import { doubleCheck } from './core/deadlineCheck.js';
 import { SAMPLES, sampleFile } from './core/samples.js';
 import { config } from './core/firebase.js';
 import { LANGS, t as strings } from './i18n.js';
-import { Logo, HeroArt, HowItWorks, Badge, Steps, AnimatedLedger, DeadlineCheck } from './components.jsx';
+import { Logo, HeroArt, HowItWorks, Badge, Steps, AnimatedLedger, DeadlineCheck, ShareCard, CaseworkerView } from './components.jsx';
 
 const REGIONS = ['California', 'New York', 'Texas', 'Illinois', 'Other US state'];
 const PROMPT_LANGUAGE = { en: 'English', es: 'Spanish', hi: 'Hindi', zh: 'Simplified Chinese', vi: 'Vietnamese' };
@@ -34,6 +34,9 @@ export default function App() {
   const [showSent, setShowSent] = useState(false);
   const [place, setPlace] = useState('');
   const imgRef = useRef(null);
+  const [shareCode, setShareCode] = useState(() => location.pathname.match(/^\/c\/([A-HJ-NP-Z2-9]{10})$/i)?.[1]?.toUpperCase() || null);
+  const [openCode, setOpenCode] = useState('');
+  const goHome = () => { setShareCode(null); setCase(null); history.pushState(null, '', '/'); };
   const update = (patch) => setCase((prev) => ({ ...prev, ...(typeof patch === 'function' ? patch(prev) : patch) }));
   const step = (key, state, extra = {}) => setSteps((s) => {
     const i = s.findIndex((x) => x.key === key);
@@ -166,7 +169,7 @@ export default function App() {
     <div className="app">
       <a className="skip-link" href="#main">Skip to content</a>
       <header>
-        <button className="brand" onClick={() => setCase(null)} aria-label="Plainsight home"><Logo /> Plainsight</button>
+        <button className="brand" onClick={goHome} aria-label="Plainsight home"><Logo /> Plainsight</button>
         <div className="status">
           <label className="lang"><span className="sr-only">{L.language}</span>
             <select value={lang} onChange={(e) => setLang(e.target.value)}>{LANGS.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}</select>
@@ -183,7 +186,9 @@ export default function App() {
         </div>
       )}
 
-      {!c && (
+      {shareCode && <CaseworkerView code={shareCode} L={L} locale={locale} catLabel={catLabel} docLabel={docLabel} onHome={goHome} />}
+
+      {!shareCode && !c && (
         <main id="main" className="home">
           <div className="hero">
             <div>
@@ -203,10 +208,20 @@ export default function App() {
             {SAMPLES.map((s, i) => <button key={s.id} onClick={async () => onFile(await sampleFile(s))}>{L.samples[i]}</button>)}
           </div>
           <HowItWorks L={L} />
+          {config.flag('caseworker_share_enabled') && (
+            <div className="open-share">
+              <b>{L.openTitle}</b> <span className="muted">{L.openText}</span>
+              <form onSubmit={(e) => { e.preventDefault(); const code = openCode.replace(/\s+/g, '').toUpperCase(); if (/^[A-HJ-NP-Z2-9]{10}$/.test(code)) { history.pushState(null, '', `/c/${code}`); setShareCode(code); } }}>
+                <label className="sr-only" htmlFor="open-code">{L.openCode}</label>
+                <input id="open-code" value={openCode} onChange={(e) => setOpenCode(e.target.value)} placeholder="ABCDE 23456" maxLength={12} autoComplete="off" />
+                <button type="submit">{L.openBtn}</button>
+              </form>
+            </div>
+          )}
         </main>
       )}
 
-      {c && (
+      {!shareCode && c && (
         <main id="main" className="case">
           <div className="topbar"><button className="link" onClick={() => setCase(null)}>{L.newLetter}</button></div>
           <img ref={imgRef} src={c.imageUrl} alt="" className="hidden-source" />
@@ -274,6 +289,10 @@ export default function App() {
                 ? <mark key={i} className="token">{catLabel(part)}</mark> : part)}</pre>}
               <p className="fine">{L.ledgerKeep}</p>
             </section>
+          )}
+
+          {c.redacted && c.facts && config.flag('caseworker_share_enabled') && (
+            <ShareCard L={L} payload={{ redactedText: c.redacted, entries: c.map.entries(), facts: { ...c.facts, deadline }, recount: check, region, lang }} />
           )}
 
           {c.redacted && c.facts && (

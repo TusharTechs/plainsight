@@ -2,15 +2,15 @@
 
 const PATTERNS = [
   ['EMAIL', /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g],
+  ['DOB', /\bDOB[:\s]*\d{1,2}\/\d{1,2}\/\d{2,4}/gi],
+  // Labelled identifiers: "Account #MV-88213-04", "Case No. 004417-SNAP-2291", "Tenant ID RG-55812" ...
+  ['ID', /\b(?:Account|Acct|Case\s*(?:No\.?|Number)|Client\s*ID|Student\s*ID|Tenant\s*ID|Lease\s*No\.?|Unit\s*Ledger)\s*[#:.]?\s*[A-Z0-9][A-Z0-9\-]{3,}(?:[ \t](?=[A-Z0-9-]*\d)[A-Z0-9\-]{2,})?/gi],
+  // Court-style case numbers like 26UDBK04417
+  ['CASE', /\b\d{2}[A-Z]{2,6}\d{3,}\b/g],
   // Phone numbers, tolerating OCR line wraps, dash variants and OCR digit confusions (S/5, O/0, I/l/1, B/8).
   ['PHONE', /\(?\b[\dSOIlB]{3}\)?[\s.\-‐-―]*[\dSOIlB]{3}[\s.\-‐-―]*\n?\s*[\dSOIlB]{3}\d\b/g],
   // Bare local numbers (555-0166), also across a line wrap.
   ['PHONE', /(?:\(\s*[\dSOIlB]{2,4}\s*\)[\s.\-]*)?\b\d{3}[\s.\-‐-―]*\n?\s*\d{4}\b/g],
-  ['DOB', /\bDOB[:\s]*\d{1,2}\/\d{1,2}\/\d{2,4}/gi],
-  // Labelled identifiers: "Account #MV-88213-04", "Case No. 004417-SNAP-2291", "Tenant ID RG-55812" ...
-  ['ID', /\b(?:Account|Acct|Case\s*(?:No\.?|Number)|Client\s*ID|Student\s*ID|Tenant\s*ID|Lease\s*No\.?|Unit\s*Ledger)\s*[#:.]?\s*[A-Z0-9][A-Z0-9\-]{3,}/gi],
-  // Court-style case numbers like 26UDBK04417
-  ['CASE', /\b\d{2}[A-Z]{2,6}\d{3,}\b/g],
   // US street addresses (street line + optional unit + optional city/state/zip)
   ['ADDRESS', /\b\d{1,5}\s+(?:[NSEW]\.?\s+)?[A-Z][A-Za-z.\-]*(?:\s+[A-Z][A-Za-z.\-]*){0,3}\s+(?:Rd|Road|St|Street|Ave|Avenue|Blvd|Boulevard|Dr|Drive|Way|Loop|Ln|Lane|Ct|Court|Pl|Place|Concourse|Ter|Terrace)\.?(?:,?\s*(?:Apt|Unit|Suite|#)\s*[\w-]+)?(?:[,\n]\s*[A-Z][A-Za-z ]+,\s*[A-Z]{2}\s*\d{5})?/g],
   ['ZIP', /\b[A-Z][A-Za-z ]+,\s*[A-Z]{2}\s+\d{5}\b/g],

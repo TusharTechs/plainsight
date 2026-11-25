@@ -283,5 +283,43 @@ const vi = {
   docType: { eviction_notice: 'Thông báo đuổi nhà', court_summons: 'Giấy triệu tập của tòa', rent_increase: 'Tăng tiền thuê', lease_violation: 'Vi phạm hợp đồng thuê', termination_notice: 'Thông báo chấm dứt', entry_notice: 'Thông báo vào nhà', benefits_notice: 'Thông báo phúc lợi', medical_bill: 'Hóa đơn y tế', school_notice: 'Thông báo của trường', debt_collection: 'Đòi nợ', utility_notice: 'Thông báo tiện ích', other: 'Thư' },
 };
 
+
+// ---- Caseworker handoff ----
+Object.assign(en, {
+  shareTitle: 'Share with a legal-aid worker', shareText: 'Only the redacted text and the facts above are shared — never the names or numbers. The link stops working after 7 days.',
+  shareCreate: 'Create a private share link', sharing: 'Creating…', shareCode: 'Share code', copyLink: 'Copy link', copied: 'Copied', stopSharing: 'Stop sharing', stopped: 'Sharing stopped.',
+  openTitle: 'Legal-aid worker?', openText: 'Open a case someone shared with you:', openCode: 'Share code', openBtn: 'Open',
+  sharedTitle: 'Shared case (redacted)', sharedNote: 'This case was shared without names or numbers. The person who shared it keeps those on their own device.',
+  sharedUntil: (d) => `Available until ${d}`, sharedMissing: 'This share code was not found, or it has expired.', loading: 'Loading…', recountNote: (d) => `Their device recounted the deadline by the letter's own rule: ${d}.`,
+});
+Object.assign(es, {
+  shareTitle: 'Compartir con un trabajador de ayuda legal', shareText: 'Solo se comparten el texto oculto y los datos de arriba, nunca los nombres ni los números. El enlace deja de funcionar a los 7 días.',
+  shareCreate: 'Crear un enlace privado', sharing: 'Creando…', shareCode: 'Código', copyLink: 'Copiar enlace', copied: 'Copiado', stopSharing: 'Dejar de compartir', stopped: 'Se dejó de compartir.',
+  openTitle: '¿Trabaja en ayuda legal?', openText: 'Abra un caso que alguien compartió con usted:', openCode: 'Código', openBtn: 'Abrir',
+  sharedTitle: 'Caso compartido (oculto)', sharedNote: 'Este caso se compartió sin nombres ni números. La persona que lo compartió los conserva en su propio dispositivo.',
+  sharedUntil: (d) => `Disponible hasta el ${d}`, sharedMissing: 'No se encontró este código o ya venció.', loading: 'Cargando…', recountNote: (d) => `Su dispositivo recontó la fecha límite con la regla de la carta: ${d}.`,
+});
+Object.assign(hi, {
+  shareTitle: 'कानूनी सहायता कर्मी के साथ साझा करें', shareText: 'सिर्फ़ छिपाया हुआ टेक्स्ट और ऊपर की जानकारी साझा होती है — नाम या नंबर कभी नहीं। लिंक 7 दिन बाद काम करना बंद कर देता है।',
+  shareCreate: 'निजी साझा लिंक बनाएँ', sharing: 'बनाया जा रहा है…', shareCode: 'साझा कोड', copyLink: 'लिंक कॉपी करें', copied: 'कॉपी हो गया', stopSharing: 'साझा करना बंद करें', stopped: 'साझा करना बंद किया गया।',
+  openTitle: 'कानूनी सहायता कर्मी?', openText: 'किसी के साझा किए गए केस को खोलें:', openCode: 'साझा कोड', openBtn: 'खोलें',
+  sharedTitle: 'साझा केस (छिपाया हुआ)', sharedNote: 'यह केस नाम या नंबर के बिना साझा किया गया। साझा करने वाले व्यक्ति के पास वे उनके अपने डिवाइस पर रहते हैं।',
+  sharedUntil: (d) => `${d} तक उपलब्ध`, sharedMissing: 'यह कोड नहीं मिला, या इसकी अवधि समाप्त हो गई है।', loading: 'लोड हो रहा है…', recountNote: (d) => `उनके डिवाइस ने पत्र के अपने नियम से समय-सीमा दोबारा गिनी: ${d}।`,
+});
+Object.assign(zh, {
+  shareTitle: '与法律援助人员分享', shareText: '只分享隐藏后的文本和上面的信息，绝不分享姓名或号码。链接 7 天后失效。',
+  shareCreate: '创建私密分享链接', sharing: '正在创建…', shareCode: '分享码', copyLink: '复制链接', copied: '已复制', stopSharing: '停止分享', stopped: '已停止分享。',
+  openTitle: '法律援助人员？', openText: '打开别人分享给您的案件：', openCode: '分享码', openBtn: '打开',
+  sharedTitle: '已分享的案件（已隐藏）', sharedNote: '此案件在分享时不含姓名或号码。分享者将这些信息保留在自己的设备上。',
+  sharedUntil: (d) => `可用至 ${d}`, sharedMissing: '未找到此分享码，或已过期。', loading: '加载中…', recountNote: (d) => `对方设备按信件自身的规则重新计算了截止日期：${d}。`,
+});
+Object.assign(vi, {
+  shareTitle: 'Chia sẻ với nhân viên trợ giúp pháp lý', shareText: 'Chỉ chia sẻ văn bản đã ẩn và các thông tin ở trên — không bao giờ có tên hoặc số. Liên kết hết hiệu lực sau 7 ngày.',
+  shareCreate: 'Tạo liên kết chia sẻ riêng tư', sharing: 'Đang tạo…', shareCode: 'Mã chia sẻ', copyLink: 'Sao chép liên kết', copied: 'Đã sao chép', stopSharing: 'Ngừng chia sẻ', stopped: 'Đã ngừng chia sẻ.',
+  openTitle: 'Bạn là nhân viên trợ giúp pháp lý?', openText: 'Mở hồ sơ mà ai đó đã chia sẻ với bạn:', openCode: 'Mã chia sẻ', openBtn: 'Mở',
+  sharedTitle: 'Hồ sơ được chia sẻ (đã ẩn)', sharedNote: 'Hồ sơ này được chia sẻ không kèm tên hoặc số. Người chia sẻ giữ những thông tin đó trên thiết bị của họ.',
+  sharedUntil: (d) => `Có hiệu lực đến ${d}`, sharedMissing: 'Không tìm thấy mã này hoặc mã đã hết hạn.', loading: 'Đang tải…', recountNote: (d) => `Thiết bị của họ đã đếm lại hạn chót theo quy tắc của chính lá thư: ${d}.`,
+});
+
 export const STRINGS = { en, es, hi, zh, vi };
 export const t = (code) => ({ ...en, ...(STRINGS[code] || {}) });

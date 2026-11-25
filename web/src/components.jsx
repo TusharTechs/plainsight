@@ -146,3 +146,74 @@ export function DeadlineCheck({ check, L, locale }) {
     </section>
   );
 }
+
+const tokenRe = /(\{[A-Z]+_\d+\})/g;
+export function RedactedDoc({ text, catLabel }) {
+  return <pre className="doc sent">{text.split(tokenRe).map((part, i) => /^\{[A-Z]+_\d+\}$/.test(part)
+    ? <mark key={i} className="token">{catLabel(part)}</mark> : part)}</pre>;
+}
+
+/** Person's side: share the redacted case with a legal-aid worker. */
+export function ShareCard({ L, payload }) {
+  const [state, setState] = useState({ phase: 'idle' });
+  const link = state.code ? `${location.origin}/c/${state.code}` : '';
+  async function create() {
+    setState({ phase: 'creating' });
+    try { const { createShare } = await import('./core/share.js'); setState({ phase: 'shared', code: await createShare(payload) }); }
+    catch (e) { setState({ phase: 'error', error: String(e.message || e) }); }
+  }
+  async function stop() {
+    try { const { revokeShare } = await import('./core/share.js'); await revokeShare(state.code); setState({ phase: 'stopped' }); }
+    catch (e) { setState({ ...state, error: String(e.message || e) }); }
+  }
+  return (
+    <section className="card share enter" aria-labelledby="share-title">
+      <h2 id="share-title">🤝 {L.shareTitle}</h2>
+      <p className="muted">{L.shareText}</p>
+      {(state.phase === 'idle' || state.phase === 'error') && <button onClick={create}>{L.shareCreate}</button>}
+      {state.phase === 'creating' && <button disabled>{L.sharing}</button>}
+      {state.phase === 'shared' && (
+        <div className="share-result">
+          <div className="code" aria-label={L.shareCode}>{state.code.replace(/(.{5})/, '$1 ')}</div>
+          <div className="row">
+            <code className="link-text">{link}</code>
+            <button onClick={async () => { try { await navigator.clipboard.writeText(link); setState({ ...state, copied: true }); } catch { /* clipboard blocked */ } }}>{state.copied ? L.copied : L.copyLink}</button>
+            <button className="link" onClick={stop}>{L.stopSharing}</button>
+          </div>
+        </div>
+      )}
+      {state.phase === 'stopped' && <p className="muted" role="status">{L.stopped}</p>}
+      {state.error && <p className="error" role="alert">{state.error}</p>}
+    </section>
+  );
+}
+
+/** Caseworker's side: open a shared, redacted case by code. */
+export function CaseworkerView({ code, L, locale, catLabel, docLabel, onHome }) {
+  const [data, setData] = useState(undefined);
+  useEffect(() => { import('./core/share.js').then(({ loadShare }) => loadShare(code)).then(setData).catch(() => setData(null)); }, [code]);
+  const long = (iso) => { if (!iso) return ''; const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString(locale, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }); };
+  const daysLeft = (iso) => { const [y, m, d] = iso.split('-').map(Number); const t = new Date(); return Math.round((new Date(y, m - 1, d) - new Date(t.getFullYear(), t.getMonth(), t.getDate())) / 86400000); };
+  return (
+    <main id="main" className="case caseworker">
+      <div className="topbar"><button className="link" onClick={onHome}>← Plainsight</button></div>
+      <h1 className="cw-title">{L.sharedTitle}</h1>
+      <p className="lede small-lede">🔒 {L.sharedNote}</p>
+      {data === undefined && <p className="muted">{L.loading}</p>}
+      {data === null && <p className="error" role="alert">{L.sharedMissing}</p>}
+      {data && <>
+        <section className="card deadline enter">
+          <div className="row"><span className="kicker">{docLabel(data.docType)}</span><span className="fine">{data.region} · {L.sharedUntil(data.expiresAt.toDate().toLocaleDateString(locale))}</span></div>
+          {data.deadline ? <>
+            <h2 className="due">{(() => { const n = daysLeft(data.deadline); return n < 0 ? L.passed(-n) : n === 0 ? L.dueToday : L.daysLeft(n); })()}</h2>
+            <p className="date">{data.deadlineReason || L.respond} {L.by} <b>{long(data.deadline)}</b></p>
+          </> : <h2 className="due calm">{L.noDeadline}</h2>}
+          {data.amountDue && <p className="amount">{L.amount}: <b>{Number(data.amountDue).toLocaleString(locale, { style: 'currency', currency: 'USD' })}</b></p>}
+          <p>{data.action}</p>
+          {data.recountDeadline && <p className="verdict letter-earlier">⚠️ {L.recountNote(long(data.recountDeadline))} <span className="fine">({data.recountRule})</span></p>}
+        </section>
+        <section className="card enter"><h2>{L.ledgerTitle}</h2><p className="muted">{data.summary}</p><RedactedDoc text={data.redactedText} catLabel={catLabel} /></section>
+      </>}
+    </main>
+  );
+}

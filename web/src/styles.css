@@ -153,3 +153,9 @@ header .brand { display: flex; align-items: center; gap: 8px; border: 0; backgro
 @keyframes shimmer { to { background-position: -200% 0; } }
 button.primary:hover:not(:disabled) { filter: brightness(1.08); } button:hover:not(:disabled) { border-color: var(--accent); }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+.share .code { font: 700 28px/1.2 ui-monospace, Menlo, monospace; letter-spacing: .12em; color: var(--accent); margin: 8px 0; }
+.share .link-text { font-size: 13px; overflow-wrap: anywhere; flex: 1 1 220px; }
+.open-share { margin-top: 24px; padding: 14px 16px; border: 1px dashed var(--line); border-radius: var(--radius); }
+.open-share form { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.open-share input { font: 600 16px ui-monospace, Menlo, monospace; letter-spacing: .08em; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); text-transform: uppercase; width: 13ch; }
+.cw-title { font-size: clamp(26px, 4vw, 34px); margin: 8px 0; } .small-lede { font-size: 16px; }

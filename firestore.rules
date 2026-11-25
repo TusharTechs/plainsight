@@ -1,0 +1,123 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: shares
+// Document ID: share code, 10 chars from [A-HJ-NP-Z2-9] (unguessable link secret, ~50 bits)
+// Purpose: a person shares a REDACTED case with a legal-aid caseworker. The client app refuses to
+// create a share if any detail it redacted (names, addresses, phone, account/case numbers) still
+// appears in the text. Rules cannot detect PII, so they bound the shape and size of everything instead.
+// Fields:
+//   - ownerUid: string (required, == request.auth.uid at create, immutable) - creator (anonymous auth uid)
+//   - createdAt: timestamp (required, == request.time at create, immutable)
+//   - expiresAt: timestamp (required, within 7 days of creation; Firestore TTL deletes expired docs)
+//   - schemaVersion: int (required, == 1)
+//   - lang: string (required, one of en/es/hi/zh/vi)
+//   - region: string (required, 1..40 chars)
+//   - docType: string (required, enum of letter types)
+//   - deadline: string (required, '' or YYYY-MM-DD)
+//   - deadlineReason: string (required, 0..120 chars)
+//   - amountDue: string (required, '' or digits with optional 2 decimals, <= 12 chars)
+//   - action: string (required, 0..300 chars)
+//   - summary: string (required, 0..300 chars)
+//   - senderKind: string (required, 0..80 chars)
+//   - recountDeadline: string (required, '' or YYYY-MM-DD) - on-device recount by the letter's own rule
+//   - recountRule: string (required, 0..160 chars)
+//   - redactedText: string (required, 1..12000 chars) - letter text with placeholders only
+//
+// Access:
+//   - get: any signed-in user (anonymous is fine) who knows the code, until expiry
+//   - list: denied (no enumeration of shares)
+//   - create: signed-in user, valid shape, ownerUid == caller, createdAt == request.time
+//   - update: denied (a share is immutable; make a new one instead)
+//   - delete: owner only (revoke)
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------------- Helper Functions ----------------
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+    function isDocOwner() {
+      return isAuthenticated() && request.auth.uid == resource.data.ownerUid;
+    }
+    function uidUnchanged() {
+      return request.resource.data.ownerUid == request.auth.uid;
+    }
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+    function strLen(v, minLen, maxLen) {
+      return v is string && v.size() >= minLen && v.size() <= maxLen;
+    }
+    function isIsoDateOrEmpty(v) {
+      return v is string && (v == '' || v.matches('^\\d{4}-\\d{2}-\\d{2}$'));
+    }
+    function isAmountOrEmpty(v) {
+      return v is string && v.size() <= 12 && (v == '' || v.matches('^\\d{1,9}(\\.\\d{1,2})?$'));
+    }
+    function isValidShareCode(code) {
+      return code.matches('^[A-HJ-NP-Z2-9]{10}$');
+    }
+
+    // ---------------- Domain Validator ----------------
+    function isValidShare(data) {
+      let fields = ['ownerUid', 'createdAt', 'expiresAt', 'schemaVersion', 'lang', 'region', 'docType', 'deadline',
+                    'deadlineReason', 'amountDue', 'action', 'summary', 'senderKind', 'recountDeadline', 'recountRule', 'redactedText'];
+      let docTypes = ['eviction_notice', 'court_summons', 'rent_increase', 'lease_violation', 'termination_notice', 'entry_notice',
+                      'benefits_notice', 'medical_bill', 'school_notice', 'debt_collection', 'utility_notice', 'other'];
+      return hasRequiredFields(fields) && hasOnlyAllowedFields(fields) &&
+        data.ownerUid is string && data.ownerUid.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.expiresAt is timestamp &&
+        data.expiresAt > data.createdAt &&
+        data.expiresAt <= data.createdAt + duration.value(7, 'd') &&
+        data.schemaVersion == 1 &&
+        data.lang in ['en', 'es', 'hi', 'zh', 'vi'] &&
+        strLen(data.region, 1, 40) &&
+        data.docType in docTypes &&
+        isIsoDateOrEmpty(data.deadline) &&
+        strLen(data.deadlineReason, 0, 120) &&
+        isAmountOrEmpty(data.amountDue) &&
+        strLen(data.action, 0, 300) &&
+        strLen(data.summary, 0, 300) &&
+        strLen(data.senderKind, 0, 80) &&
+        isIsoDateOrEmpty(data.recountDeadline) &&
+        strLen(data.recountRule, 0, 160) &&
+        strLen(data.redactedText, 1, 12000);
+    }
+
+    // ---------------- Collections ----------------
+    match /shares/{code} {
+      // Read one share by its code (no queries), only while it is unexpired.
+      allow get: if isAuthenticated() && resource.data.expiresAt > request.time;
+      allow list: if false;
+
+      allow create: if isAuthenticated() &&
+        isValidShareCode(code) &&
+        isValidShare(request.resource.data) &&
+        uidUnchanged() &&
+        request.resource.data.createdAt == request.time;
+
+      // Shares are immutable; validator kept for defense in depth if updates are ever enabled.
+      allow update: if false && isDocOwner() && isValidShare(request.resource.data);
+
+      allow delete: if isDocOwner();
+    }
+
+    // Everything else: default deny.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

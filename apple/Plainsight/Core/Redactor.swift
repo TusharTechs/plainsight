@@ -26,11 +26,11 @@ enum Redactor {
     private static let dash = "\\s.\\-\u{2010}-\u{2015}"
     private static let patterns: [(String, String, NSRegularExpression.Options)] = [
         ("EMAIL", "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", []),
+        ("DOB", "\\bDOB[:\\s]*\\d{1,2}/\\d{1,2}/\\d{2,4}", [.caseInsensitive]),
+        ("ID", "\\b(?:Account|Acct|Case\\s*(?:No\\.?|Number)|Client\\s*ID|Student\\s*ID|Tenant\\s*ID|Lease\\s*No\\.?|Unit\\s*Ledger)\\s*[#:.]?\\s*[A-Z0-9][A-Z0-9\\-]{3,}(?:[ \\t](?=[A-Z0-9-]*\\d)[A-Z0-9\\-]{2,})?", [.caseInsensitive]),
+        ("CASE", "\\b\\d{2}[A-Z]{2,6}\\d{3,}\\b", []),
         ("PHONE", "\\(?\\b[\\dSOIlB]{3}\\)?[\(dash)]*[\\dSOIlB]{3}[\(dash)]*\\n?\\s*[\\dSOIlB]{3}\\d\\b", []),
         ("PHONE", "(?:\\(\\s*[\\dSOIlB]{2,4}\\s*\\)[\\s.\\-]*)?\\b\\d{3}[\(dash)]*\\n?\\s*\\d{4}\\b", []),
-        ("DOB", "\\bDOB[:\\s]*\\d{1,2}/\\d{1,2}/\\d{2,4}", [.caseInsensitive]),
-        ("ID", "\\b(?:Account|Acct|Case\\s*(?:No\\.?|Number)|Client\\s*ID|Student\\s*ID|Tenant\\s*ID|Lease\\s*No\\.?|Unit\\s*Ledger)\\s*[#:.]?\\s*[A-Z0-9][A-Z0-9\\-]{3,}", [.caseInsensitive]),
-        ("CASE", "\\b\\d{2}[A-Z]{2,6}\\d{3,}\\b", []),
         ("ADDRESS", "\\b\\d{1,5}\\s+(?:[NSEW]\\.?\\s+)?[A-Z][A-Za-z.\\-]*(?:\\s+[A-Z][A-Za-z.\\-]*){0,3}\\s+(?:Rd|Road|St|Street|Ave|Avenue|Blvd|Boulevard|Dr|Drive|Way|Loop|Ln|Lane|Ct|Court|Pl|Place|Concourse|Ter|Terrace)\\.?(?:,?\\s*(?:Apt|Unit|Suite|#)\\s*[\\w-]+)?(?:[,\\n]\\s*[A-Z][A-Za-z ]+,\\s*[A-Z]{2}\\s*\\d{5})?", []),
         ("ZIP", "\\b[A-Z][A-Za-z ]+,\\s*[A-Z]{2}\\s+\\d{5}\\b", []),
     ]
