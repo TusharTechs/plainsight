@@ -45,10 +45,8 @@ struct RootView: View {
                 .font(.title3).foregroundStyle(.secondary)
             Button { importing = true } label: { Label("Choose a photo of a letter", systemImage: "doc.viewfinder").frame(maxWidth: .infinity).padding(.vertical, 8) }
                 .buttonStyle(.borderedProminent).controlSize(.large)
-            Text("No letter handy? Try a fictional sample:").foregroundStyle(.secondary)
-            HStack { ForEach(samples, id: \.1) { s in Button(s.0) {
-                if let url = Bundle.main.url(forResource: s.1, withExtension: "jpg"), let img = loadCGImage(url) { open(img) }
-            }.buttonStyle(.bordered) } }
+            Text("No letter handy? Try a fictional sample (dated today):").foregroundStyle(.secondary)
+            HStack { ForEach(Samples.all) { s in Button(s.title) { if let img = Samples.image(s) { open(img) } }.buttonStyle(.bordered) } }
             VStack(alignment: .leading, spacing: 6) {
                 Label("Your letter is read on this device.", systemImage: "lock.fill")
                 Label("You see exactly what would be sent, before it is sent.", systemImage: "eye")
@@ -112,12 +110,16 @@ struct CaseView: View {
                 ForEach(c.steps) { s in HStack(spacing: 8) {
                     Circle().fill(s.state == "failed" ? .red : s.state == "done" ? accent : .secondary.opacity(0.4)).frame(width: 9, height: 9)
                     Text(s.label).foregroundStyle(s.state == "active" ? .primary : .secondary)
+                    if !s.engine.isEmpty { WhereChip(engine: s.engine) }
                     Text(s.note).foregroundStyle(.secondary)
-                }.font(.callout) }
+                    Spacer(minLength: 0)
+                    if let ms = s.ms { Text(String(format: "%.1f s", ms)).monospacedDigit().foregroundStyle(.secondary) }
+                }.font(.callout).transition(.move(edge: .top).combined(with: .opacity)) }
             }
             if let e = c.error { Text(e).foregroundStyle(.red).font(.callout) }
             if c.stage == .review { review }
             if c.facts != nil { deadlineCard }
+            if let rc = c.recount(region: region) { DeadlineCheckCard(rc: rc) }
             if !c.redacted.isEmpty { ledger }
             if !c.redacted.isEmpty, c.facts != nil { explainCard }
             Text("Plainsight gives general information, not legal advice.").font(.footnote).foregroundStyle(.secondary)
@@ -169,7 +171,8 @@ struct CaseView: View {
     var ledger: some View {
         Card {
             HStack { Text("Privacy Ledger").font(.title3.bold()); Spacer(); Text(c.redactionMode).font(.caption).foregroundStyle(.secondary) }
-            Text("**\(c.map.entries.count) details** stay on this device. If you ask for an explanation, this is exactly what is sent:")
+            Text("Your letter, as Plainsight sees it. Highlighted details never leave this device:")
+            AnimatedLetter(raw: c.read?.text ?? "", entries: c.map.entries, label: category)
             ForEach(c.map.entries) { e in HStack(alignment: .top) {
                 Text(category(e.token)).foregroundStyle(.secondary); Spacer()
                 Text(e.value.split(whereSeparator: \.isWhitespace).joined(separator: " ")).font(.callout.monospaced()).multilineTextAlignment(.trailing)
@@ -242,3 +245,93 @@ struct SearchSuggestions: UIViewRepresentable {
     func updateUIView(_ v: WKWebView, context: Context) {}
 }
 #endif
+
+struct WhereChip: View {
+    let engine: String
+    var body: some View {
+        let (icon, label, tint): (String, String, Color) = engine == "cloud" ? ("☁️", "cloud, redacted", .blue)
+            : engine == "rules" ? ("⚙️", "rules, on device", .orange) : ("🔒", "on this device", accent)
+        Text("\(icon) \(label)").font(.caption).padding(.horizontal, 8).padding(.vertical, 1)
+            .background(Capsule().fill(tint.opacity(0.13))).foregroundStyle(tint)
+    }
+}
+
+/// The redaction moment: each private detail is sealed into a labelled chip, one by one.
+struct AnimatedLetter: View {
+    let raw: String
+    let entries: [TokenMap.Entry]
+    let label: (String) -> String
+    @State private var sealed = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    struct Segment { let text: String; let token: String?; let order: Int }
+    var segments: [Segment] {
+        let vals = entries.filter { $0.value.trimmingCharacters(in: .whitespaces).count > 1 }.sorted { $0.value.count > $1.value.count }
+        guard !vals.isEmpty else { return [Segment(text: raw, token: nil, order: 0)] }
+        let pattern = vals.map { NSRegularExpression.escapedPattern(for: $0.value).replacingOccurrences(of: " ", with: "\\s+") }.joined(separator: "|")
+        guard let re = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return [Segment(text: raw, token: nil, order: 0)] }
+        let ns = raw as NSString; var out: [Segment] = []; var last = 0; var order = 0
+        for m in re.matches(in: raw, range: NSRange(location: 0, length: ns.length)) {
+            if m.range.location > last { out.append(Segment(text: ns.substring(with: NSRange(location: last, length: m.range.location - last)), token: nil, order: 0)) }
+            let hit = ns.substring(with: m.range)
+            let token = vals.first { $0.value.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased() == hit.split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased() }?.token
+            out.append(Segment(text: hit, token: token ?? vals[0].token, order: order)); order += 1
+            last = m.range.location + m.range.length
+        }
+        if last < ns.length { out.append(Segment(text: ns.substring(from: last), token: nil, order: 0)) }
+        return out
+    }
+
+    var body: some View {
+        let segs = segments, total = segs.filter { $0.token != nil }.count
+        VStack(alignment: .leading, spacing: 8) {
+            Text("🔒 \(min(sealed, total)) of \(total) details sealed on this device").font(.callout.weight(.semibold)).foregroundStyle(accent)
+                .contentTransition(.numericText())
+            segs.reduce(Text("")) { acc, s in
+                guard let token = s.token else { return acc + Text(s.text) }
+                return s.order < sealed
+                    ? acc + Text(" 🔒 \(label(token)) ").bold().foregroundColor(accent)
+                    : acc + Text(s.text).foregroundColor(.orange).underline()
+            }
+            .font(.callout.monospaced())
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(10).background(RoundedRectangle(cornerRadius: 8).fill(.secondary.opacity(0.08)))
+        }
+        .task(id: raw) {
+            if reduceMotion { sealed = total; return }
+            sealed = 0
+            for i in 1...max(total, 1) { try? await Task.sleep(for: .milliseconds(260)); withAnimation(.spring(duration: 0.35)) { sealed = i } }
+        }
+    }
+}
+
+/// Day-by-day recount of the deadline by the letter's own rule (deterministic, on device).
+struct DeadlineCheckCard: View {
+    let rc: DeadlineRecount
+    func short(_ iso: String) -> String { Dates.parse(iso)?.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()) ?? iso }
+    var unit: String { rc.kind == .court ? "court days (no weekends or court holidays)" : rc.kind == .business ? "days, excluding weekends and holidays" : "calendar days" }
+    var body: some View {
+        Card(tint: rc.status == .match ? nil : .orange) {
+            HStack { Text("Double-check the deadline").font(.title3.bold()); Spacer()
+                Text("🔒 On this device · rule-based").font(.caption).padding(.horizontal, 10).padding(.vertical, 3).background(Capsule().fill(accent.opacity(0.14))).foregroundStyle(accent) }
+            Text("The letter says \(rc.n) \(unit) from \(Dates.long(rc.start)). Counting on this device:")
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 92), spacing: 6)], spacing: 6) {
+                ForEach(rc.days) { d in
+                    VStack(spacing: 2) {
+                        Text(short(d.date)).font(.caption.weight(.semibold)).strikethrough(d.skipped != nil)
+                        Text(d.skipped == nil ? "#\(d.count ?? 0)" : (d.holidayName ?? "weekend")).font(.caption2).lineLimit(1).minimumScaleFactor(0.7)
+                    }
+                    .padding(6).frame(maxWidth: .infinity)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(d.skipped == nil ? accent.opacity(0.14) : d.skipped == "holiday" ? Color.orange.opacity(0.14) : Color.secondary.opacity(0.06)))
+                    .foregroundStyle(d.skipped == nil ? accent : .secondary)
+                }
+            }
+            Text(rc.status == .match ? "✓ The date in the letter matches its own counting rule."
+                 : rc.status == .letterEarlier ? "⚠️ By its own rule, this letter's deadline would be \(Dates.long(rc.computed)) — later than the date it states. Act by the earlier date to be safe, and show this to legal aid: notices with miscounted deadlines can matter."
+                 : "⚠️ By its own rule, the deadline would be \(Dates.long(rc.computed)) — earlier than the date it states. Act by that date to be safe.")
+                .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 10).fill(rc.status == .match ? accent.opacity(0.12) : Color.orange.opacity(0.14)))
+            Text("Counting can also depend on how the notice was delivered. This is a check, not legal advice.").font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+}

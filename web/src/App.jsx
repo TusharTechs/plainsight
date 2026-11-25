@@ -85,7 +85,8 @@ export default function App() {
       else step('stepFacts', 'failed');
       step('stepHide', 'active', { engine: 'device' });
       const ent = await findEntitiesOnDevice(ocr.text).catch(() => null);
-      const redacted = applyEntities(base, ent?.json, map);
+      // Union with rule-based name suggestions: a model can miss a name; over-hiding costs less than a leak.
+      const redacted = applyEntities(base, { ...(ent?.json || {}), names: nameCandidates(base) }, map);
       update({ redacted, redactionMode: ent ? 'nano' : 'rules', stage: 'result' });
       step('stepHide', 'done', { note: L.protectedN(map.entries().length), ms: ent?.ms });
     } else {
@@ -133,7 +134,7 @@ export default function App() {
     // The weekday/date wording is computed on the device, so the model never has to do date arithmetic.
     const job = { caseId: c.id, redactedText: c.redacted, region, language: PROMPT_LANGUAGE[lang], langCode: lang,
       facts: { ...c.facts, deadline, deadline_text: deadline ? formatLong(deadline, locale) : '', urgency: urgencyFor(c.facts?.doc_type, left),
-        ...(check && check.status !== 'match' ? { deadline_recount: `By the letter's own counting rule the deadline would be ${formatLong(check.computed, 'en-US')}; advise acting by the earlier date and showing this to legal aid.` } : {}) } };
+        ...(check && check.status !== 'match' ? { deadline_recount: `By the letter's own counting rule the deadline would be ${formatLong(check.computed, locale)} (quote this date exactly); advise acting by the earlier date and showing this to legal aid.` } : {}) } };
     if (!online) { enqueue(job); update({ queued: true }); return; }
     update({ explaining: true }); step('stepExplain', 'active', { engine: 'cloud' });
     try { const r = await explainInCloud(job); update({ explanation: r.json, explanationSource: r.source, explanationLang: lang }); step('stepExplain', 'done', { ms: r.ms }); }

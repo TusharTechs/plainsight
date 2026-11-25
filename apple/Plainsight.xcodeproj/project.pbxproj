@@ -13,7 +13,9 @@
 		3E15F3EDFCBA83A601B5734E /* LetterCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3FEA5B82C440FE987F08DFC9 /* LetterCase.swift */; };
 		4669E7D6D326BACEC4E47789 /* Views.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0423ABE0DBC0B99F02D93A40 /* Views.swift */; };
 		54885FD05D7AA016B5846813 /* benefits-renewal.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 48A81E42EC55BEDA96C34BEA /* benefits-renewal.jpg */; };
+		66158A2B4D9D1DC09DFAC6F1 /* DeadlineCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = 489B05D432F13BA4AA9E690B /* DeadlineCheck.swift */; };
 		6D58E3092ECBC8870E973CD4 /* court-summons.jpg in Resources */ = {isa = PBXBuildFile; fileRef = DAFBDD13972B3A253E88E92C /* court-summons.jpg */; };
+		83D2E7CCCB1D40D98817E4AA /* Samples.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5AED7098603E8E60E85EA56 /* Samples.swift */; };
 		90E5850F38C9CEC25D77F307 /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = 6DCDC184BE74EA0C9CDEFC58 /* GoogleService-Info.plist */; };
 		A1FED248460F2DA6A963F341 /* FirebaseAILogic in Frameworks */ = {isa = PBXBuildFile; productRef = 3CEB3ECC201E8DE2076CEA52 /* FirebaseAILogic */; };
 		CB7804E0913D0FE673ACBF40 /* LetterAI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5659F14D6C2608329FADAAE7 /* LetterAI.swift */; };
@@ -28,10 +30,12 @@
 		09CDA3499D400B8309FB0058 /* Dates.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dates.swift; sourceTree = "<group>"; };
 		0C32BE0D7235526D6858136C /* three-day-notice.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "three-day-notice.jpg"; sourceTree = "<group>"; };
 		3FEA5B82C440FE987F08DFC9 /* LetterCase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LetterCase.swift; sourceTree = "<group>"; };
+		489B05D432F13BA4AA9E690B /* DeadlineCheck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeadlineCheck.swift; sourceTree = "<group>"; };
 		48A81E42EC55BEDA96C34BEA /* benefits-renewal.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "benefits-renewal.jpg"; sourceTree = "<group>"; };
 		5659F14D6C2608329FADAAE7 /* LetterAI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LetterAI.swift; sourceTree = "<group>"; };
 		5941CC213F39FD9AA20001DC /* TextReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextReader.swift; sourceTree = "<group>"; };
 		6DCDC184BE74EA0C9CDEFC58 /* GoogleService-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = "GoogleService-Info.plist"; sourceTree = "<group>"; };
+		A5AED7098603E8E60E85EA56 /* Samples.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Samples.swift; sourceTree = "<group>"; };
 		AA452C50581AF04209ECE1C3 /* Autotest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Autotest.swift; sourceTree = "<group>"; };
 		AC7CB56ED2D0D00123779F3A /* Plainsight.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Plainsight.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		BE0004B0FCDE81888D9AB55A /* Redactor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Redactor.swift; sourceTree = "<group>"; };
@@ -104,8 +108,10 @@
 			isa = PBXGroup;
 			children = (
 				09CDA3499D400B8309FB0058 /* Dates.swift */,
+				489B05D432F13BA4AA9E690B /* DeadlineCheck.swift */,
 				5659F14D6C2608329FADAAE7 /* LetterAI.swift */,
 				BE0004B0FCDE81888D9AB55A /* Redactor.swift */,
+				A5AED7098603E8E60E85EA56 /* Samples.swift */,
 				5941CC213F39FD9AA20001DC /* TextReader.swift */,
 			);
 			path = Core;
@@ -193,10 +199,12 @@
 			files = (
 				DFD413BC651CBB94E87F29D4 /* Autotest.swift in Sources */,
 				28EFF5406180A9AFD1548191 /* Dates.swift in Sources */,
+				66158A2B4D9D1DC09DFAC6F1 /* DeadlineCheck.swift in Sources */,
 				CB7804E0913D0FE673ACBF40 /* LetterAI.swift in Sources */,
 				3E15F3EDFCBA83A601B5734E /* LetterCase.swift in Sources */,
 				122BA13D4F62DEDF43C4A75E /* PlainsightApp.swift in Sources */,
 				F8A3DA7E027E100B46AFA506 /* Redactor.swift in Sources */,
+				83D2E7CCCB1D40D98817E4AA /* Samples.swift in Sources */,
 				F2BB209201113893143DCDA6 /* TextReader.swift in Sources */,
 				4669E7D6D326BACEC4E47789 /* Views.swift in Sources */,
 			);

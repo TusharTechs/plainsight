@@ -8,7 +8,8 @@ import ImageIO
 @MainActor enum Autotest {
     static func runIfRequested(show: (LetterCase) -> Void) async {
         guard let name = ProcessInfo.processInfo.environment["PLAINSIGHT_AUTOTEST"],
-              let url = Bundle.main.url(forResource: name, withExtension: "jpg"), let img = loadCGImage(url) else { return }
+              let img = Samples.all.first(where: { $0.id == name }).flatMap({ Samples.image($0) })
+                ?? Bundle.main.url(forResource: name, withExtension: "jpg").flatMap(loadCGImage) else { return }
         let place = ProcessInfo.processInfo.environment["PLAINSIGHT_PLACE"] ?? ""
         let c = LetterCase(image: img); show(c)
         let t = Date()
@@ -19,6 +20,8 @@ import ImageIO
         out("onDeviceError=\(c.onDeviceError?.prefix(300) ?? "none")")
         out("crop=\(c.deadlineCrop != nil) mode=\(c.redactionMode) protected=\(c.map.entries.map(\.value).joined(separator: " | "))")
         out("sent=\(c.redacted.replacingOccurrences(of: "\n", with: " ⏎ "))")
+        if let rc = c.recount(region: "California") { out("recount stated=\(rc.stated) computed=\(rc.computed) status=\(rc.status) skipped=\(rc.days.filter { $0.skipped != nil }.map { $0.holidayName ?? $0.skipped! })") } else { out("recount none") }
+        out("steps=\(c.steps.map { "\($0.label)[\($0.engine)]" }.joined(separator: " > "))")
         c.confirmed = true
         await c.explain(region: "California", language: "Español", locale: Locale(identifier: "es_US"))
         out("explanation=\(c.explanation.map { c.restore($0.headline) + " || " + c.restore($0.deadline_explained) } ?? "nil") error=\(c.error ?? "none")")
