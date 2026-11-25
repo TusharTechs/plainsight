@@ -1,0 +1,24 @@
+{
+  "parameters": {
+    "cloud_model": {
+      "defaultValue": { "value": "gemini-3.5-flash-lite" },
+      "description": "Gemini model for cloud steps (explanation, grounded help, redacted-text fallback). Change without a redeploy.",
+      "valueType": "STRING"
+    },
+    "grounding_enabled": {
+      "defaultValue": { "value": "true" },
+      "description": "Show 'Find official help' (Grounding with Google Search on letter type + state only).",
+      "valueType": "BOOLEAN"
+    },
+    "deadline_check_enabled": {
+      "defaultValue": { "value": "true" },
+      "description": "Show the deterministic 'Double-check my deadline' calculation for known notice types.",
+      "valueType": "BOOLEAN"
+    },
+    "caseworker_share_enabled": {
+      "defaultValue": { "value": "true" },
+      "description": "Allow sharing the redacted case with a legal-aid caseworker via a short code.",
+      "valueType": "BOOLEAN"
+    }
+  }
+}

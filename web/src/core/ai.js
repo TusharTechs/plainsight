@@ -6,9 +6,10 @@
 //  extract facts (no Nano)      redacted text   PREFER_ON_DEVICE (cloud fallback only ever sees redacted text)
 //  explain options              redacted text   ONLY_IN_CLOUD
 import { getGenerativeModel, InferenceMode } from 'firebase/ai';
-import { ai } from './firebase.js';
+import { ai, config, traced } from './firebase.js';
 
-export const CLOUD_MODEL = 'gemini-3.5-flash-lite'; // next: move to Remote Config
+// Cloud model name comes from Remote Config (default in firebase.js), so it can change without a redeploy.
+const cloudModel = () => config.string('cloud_model');
 
 export const DOC_TYPES = ['eviction_notice', 'court_summons', 'rent_increase', 'lease_violation', 'termination_notice',
   'entry_notice', 'benefits_notice', 'medical_bill', 'school_notice', 'debt_collection', 'utility_notice', 'other'];
@@ -78,7 +79,7 @@ const onDevice = (schema) => getGenerativeModel(ai, { mode: InferenceMode.ONLY_O
 const hybrid = (schema) => getGenerativeModel(ai, {
   mode: InferenceMode.PREFER_ON_DEVICE,
   onDeviceParams: { promptOptions: { responseConstraint: schema } },
-  inCloudParams: { model: CLOUD_MODEL, generationConfig: { responseMimeType: 'application/json', responseJsonSchema: schema, temperature: 0 } },
+  inCloudParams: { model: cloudModel(), generationConfig: { responseMimeType: 'application/json', responseJsonSchema: schema, temperature: 0 } },
 });
 
 const run = async (model, prompt) => {
@@ -96,18 +97,19 @@ export async function deviceModelStatus() {
 /** Must be called from a user gesture (click). */
 export const prepareDeviceModel = (onProgress) => onDevice(EXTRACT_SCHEMA).initializeDeviceModel(onProgress);
 
-export const extractOnDevice = (rawText) => run(onDevice(EXTRACT_SCHEMA), extractPrompt(rawText));
-export const findEntitiesOnDevice = (rawText) => run(onDevice(ENTITY_SCHEMA), entityPrompt(rawText));
-export const extractFromRedacted = (redactedText) => run(hybrid(EXTRACT_SCHEMA), extractPrompt(redactedText));
+export const extractOnDevice = (rawText) => traced('extract_on_device', () => run(onDevice(EXTRACT_SCHEMA), extractPrompt(rawText)));
+export const findEntitiesOnDevice = (rawText) => traced('entities_on_device', () => run(onDevice(ENTITY_SCHEMA), entityPrompt(rawText)));
+export const extractFromRedacted = (redactedText) => traced('extract_redacted_hybrid', () => run(hybrid(EXTRACT_SCHEMA), extractPrompt(redactedText)));
 
 // Grounded lookup of official, current help resources. Sends ONLY the letter type and the state:
 // no letter text, no placeholders, nothing about the person.
-export async function findOfficialHelp({ docType, region, place, language }) {
+export const findOfficialHelp = (args) => traced('help_grounded_cloud', () => findOfficialHelpRaw(args));
+async function findOfficialHelpRaw({ docType, region, place, language }) {
   // `place` is optional and typed by the user (never extracted from the letter).
   const where = place ? `${place}, ${region}` : region;
   const model = getGenerativeModel(ai, {
     mode: InferenceMode.ONLY_IN_CLOUD,
-    inCloudParams: { model: CLOUD_MODEL, tools: [{ googleSearch: {} }], generationConfig: { temperature: 0 } },
+    inCloudParams: { model: cloudModel(), tools: [{ googleSearch: {} }], generationConfig: { temperature: 0 } },
   });
   const t = performance.now();
   const r = await model.generateContent(`Using Google Search, list up to 4 official or nonprofit resources (court self-help centers, legal aid organizations, government agencies) that help people in ${where} who received a "${docType.replace(/_/g, ' ')}". For each, one line in ${language}: the name, what it helps with, and how to reach it. Only include resources you found in search results; do not invent phone numbers.`);
@@ -120,11 +122,12 @@ export async function findOfficialHelp({ docType, region, place, language }) {
   };
 }
 
-export async function explainInCloud({ redactedText, facts, region, language }) {
+export const explainInCloud = (args) => traced('explain_cloud', () => explainInCloudRaw(args), { language: args.language });
+async function explainInCloudRaw({ redactedText, facts, region, language }) {
   const model = getGenerativeModel(ai, {
     mode: InferenceMode.ONLY_IN_CLOUD,
     inCloudParams: {
-      model: CLOUD_MODEL,
+      model: cloudModel(),
       systemInstruction: `You explain official letters to people with limited time, money and legal knowledge.
 Write at a 6th-grade reading level, warm and direct. Respond in ${language}.
 When you mention the deadline, copy "deadline_text" from the facts exactly; never compute weekdays or reformat dates yourself.

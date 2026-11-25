@@ -4,6 +4,7 @@ import { regexRedact, applyEntities, nameCandidates, TokenMap } from './core/red
 import { deviceModelStatus, prepareDeviceModel, extractOnDevice, findEntitiesOnDevice, extractFromRedacted, explainInCloud, findOfficialHelp, urgencyFor } from './core/ai.js';
 import { daysUntil, formatLong, linesForDate, reminderIcs } from './core/dates.js';
 import { enqueue, drain, pending } from './core/queue.js';
+import { config } from './core/firebase.js';
 
 const LANGS = [['English', 'en-US'], ['Español', 'es-US'], ['हिन्दी', 'hi-IN'], ['中文', 'zh-CN'], ['Tiếng Việt', 'vi-VN']];
 const REGIONS = ['California', 'New York', 'Texas', 'Illinois', 'Other US state'];
@@ -111,9 +112,15 @@ export default function App() {
     update({ redacted, redactionMode: 'review', stage: 'result' });
     step('Check the names we should hide', 'done', `${names.length} hidden`);
     if (!online) { step('Finding deadlines', 'failed', 'needs on-device AI or a connection'); return; }
+    await findDeadlinesFromRedacted(redacted);
+  }
+
+  async function findDeadlinesFromRedacted(redacted) {
     step('Finding deadlines (redacted text only)', 'active');
-    const ex = await extractFromRedacted(redacted).catch(() => null);
-    if (ex) { update({ facts: ex.json, factsSource: ex.source }); step('Finding deadlines (redacted text only)', 'done'); }
+    update({ factsError: null });
+    const ex = await extractFromRedacted(redacted).catch((e) => ({ error: e }));
+    if (!ex.error) { update({ facts: ex.json, factsSource: ex.source }); step('Finding deadlines (redacted text only)', 'done'); }
+    else { update({ factsError: true }); step('Finding deadlines (redacted text only)', 'failed', "couldn't reach the service"); }
   }
 
   // Locate the source of the deadline in the photo so the user can confirm it.
@@ -138,6 +145,7 @@ export default function App() {
   }
 
   const restore = (s) => (c?.map ? c.map.restore(s || '') : s);
+  const groundingOn = config.flag('grounding_enabled');
   const t = UI[c?.explanationLanguage || language] || UI.English;
   const deadline = c?.confirmedDeadline || c?.facts?.deadline;
   const left = deadline ? daysUntil(deadline) : null;
@@ -215,6 +223,13 @@ export default function App() {
             </section>
           )}
 
+          {c.factsError && !c.facts && (
+            <section className="card">
+              <p>We couldn't reach the explanation service. Your letter is still only on this device.</p>
+              <button className="primary" onClick={() => findDeadlinesFromRedacted(c.redacted)}>Try again</button>
+            </section>
+          )}
+
           {c.facts && (
             <section className={`card deadline ${left !== null && left <= 3 ? 'urgent' : ''}`}>
               <div className="row"><span className="kicker">{c.facts.doc_type.replace(/_/g, ' ')}</span><Badge source={c.factsSource} /></div>
@@ -281,9 +296,9 @@ export default function App() {
                   <h4>{t.help}</h4>
                   <ul>{c.explanation.get_help.map((s, i) => <li key={i}>{restore(s)}</li>)}</ul>
                   <p className="fine">{restore(c.explanation.caution)} {t.restored}</p>
-                  {!c.help && <label className="place">City or county (optional — the only extra detail sent to search)
+                  {groundingOn && !c.help && <label className="place">City or county (optional — the only extra detail sent to search)
                     <input value={place} onChange={(e) => setPlace(e.target.value)} placeholder="e.g. Fresno" /></label>}
-                  {!c.help && <button disabled={c.helpLoading || !online} onClick={async () => {
+                  {groundingOn && !c.help && <button disabled={c.helpLoading || !online} onClick={async () => {
                     update({ helpLoading: true, helpPlace: place.trim() });
                     try { update({ help: await findOfficialHelp({ docType: c.facts.doc_type, region, place: place.trim(), language }) }); }
                     catch (e) { update({ helpError: String(e.message || e) }); } finally { update({ helpLoading: false }); }

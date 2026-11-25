@@ -6,6 +6,8 @@ Plainsight reads a photographed letter **on-device**: OCR, then Gemini Nano thro
 
 Built for #BuildHybridAI 2026 with Firebase AI Logic hybrid inference.
 
+**Try it:** https://plainsight-hybrid-2026.web.app (use a sample letter; on desktop Chrome with Gemini Nano the reading happens on your device)
+
 ## Repository layout
 - `web/` — the Plainsight web app (React + Vite): capture, on-device OCR and extraction, deadline card with source-line confirmation, Privacy Ledger, cloud explanation on redacted text, local restore, offline queue.
 - `apple/` — the Plainsight app for iPhone and Mac (SwiftUI, one codebase): Apple Vision OCR and Apple Foundation Models on-device, Firebase AI Logic for cloud steps on redacted text. On iOS 27 / macOS 27 the cloud fallback runs the same `@Generable` request through Firebase's Gemini adapter for Apple's `LanguageModelSession`.

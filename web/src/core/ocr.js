@@ -1,13 +1,15 @@
 // On-device OCR with self-hosted Tesseract (works offline). Returns text plus line boxes,
 // so the UI can show exactly where on the page a date was read from.
 import { createWorker } from 'tesseract.js';
+import { traced } from './firebase.js';
 
 let workerPromise;
 const getWorker = () => (workerPromise ??= createWorker('eng', 1, {
   workerPath: '/tesseract/worker.min.js', corePath: '/tesseract', langPath: '/tesseract/lang', gzip: false,
 }));
 
-export async function readImage(file) {
+export const readImage = (file) => traced('ocr_on_device', () => readImageRaw(file));
+async function readImageRaw(file) {
   const worker = await getWorker();
   const { data } = await worker.recognize(file, {}, { text: true, blocks: true });
   const lines = [];
