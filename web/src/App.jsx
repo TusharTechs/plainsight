@@ -4,22 +4,15 @@ import { regexRedact, applyEntities, nameCandidates, TokenMap } from './core/red
 import { deviceModelStatus, prepareDeviceModel, extractOnDevice, findEntitiesOnDevice, extractFromRedacted, explainInCloud, findOfficialHelp, urgencyFor } from './core/ai.js';
 import { daysUntil, formatLong, linesForDate, reminderIcs } from './core/dates.js';
 import { enqueue, drain, pending } from './core/queue.js';
+import { doubleCheck } from './core/deadlineCheck.js';
+import { SAMPLES, sampleFile } from './core/samples.js';
 import { config } from './core/firebase.js';
+import { LANGS, t as strings } from './i18n.js';
+import { Logo, HeroArt, HowItWorks, Badge, Steps, AnimatedLedger, DeadlineCheck } from './components.jsx';
 
-const LANGS = [['English', 'en-US'], ['Español', 'es-US'], ['हिन्दी', 'hi-IN'], ['中文', 'zh-CN'], ['Tiếng Việt', 'vi-VN']];
 const REGIONS = ['California', 'New York', 'Texas', 'Illinois', 'Other US state'];
-// Headings for the explanation, in the language the user chose.
-const UI = {
-  English: { deadline: 'About the deadline', options: 'Your options', next: 'Next steps', help: 'Where to get free help', restored: 'Names and numbers were put back on this device.', read: 'Read aloud' },
-  'Español': { deadline: 'Sobre la fecha límite', options: 'Sus opciones', next: 'Próximos pasos', help: 'Dónde conseguir ayuda gratis', restored: 'Los nombres y números se restauraron en este dispositivo.', read: 'Leer en voz alta' },
-  'हिन्दी': { deadline: 'समय-सीमा के बारे में', options: 'आपके विकल्प', next: 'अगले कदम', help: 'मुफ़्त मदद कहाँ मिलेगी', restored: 'नाम और नंबर इसी डिवाइस पर वापस जोड़े गए।', read: 'ज़ोर से पढ़ें' },
-  '中文': { deadline: '关于截止日期', options: '您的选择', next: '下一步', help: '哪里可以获得免费帮助', restored: '姓名和号码已在此设备上恢复。', read: '朗读' },
-  'Tiếng Việt': { deadline: 'Về hạn chót', options: 'Lựa chọn của bạn', next: 'Các bước tiếp theo', help: 'Nơi nhận trợ giúp miễn phí', restored: 'Tên và số đã được khôi phục trên thiết bị này.', read: 'Đọc to' },
-};
-const SAMPLES = [['3-day notice to pay rent', 'three-day-notice.jpg'], ['Eviction court summons', 'court-summons.jpg'], ['Benefits renewal letter', 'benefits-renewal.jpg']];
-const CATEGORY_LABEL = { PEOPLE: 'Name', NAMES: 'Name', ORGANIZATIONS: 'Organization', ADDRESSES: 'Address', ADDRESS: 'Address', ZIP: 'City / ZIP',
-  IDENTIFIERS: 'Reference number', ID: 'Reference number', CASE: 'Case number', PHONE: 'Phone', EMAIL: 'Email', DOB: 'Date of birth' };
-const tokenCategory = (t) => CATEGORY_LABEL[t.replace(/[{}]/g, '').replace(/_\d+$/, '')] || 'Detail';
+const PROMPT_LANGUAGE = { en: 'English', es: 'Spanish', hi: 'Hindi', zh: 'Simplified Chinese', vi: 'Vietnamese' };
+const savedLang = () => { try { return localStorage.getItem('plainsight.lang') || 'en'; } catch { return 'en'; } };
 
 function useOnline() {
   const [online, setOnline] = useState(navigator.onLine);
@@ -28,46 +21,39 @@ function useOnline() {
   return online;
 }
 
-function Badge({ source }) {
-  if (!source) return null;
-  return source === 'on_device'
-    ? <span className="badge device" title="Processed by Gemini Nano on this device">🔒 On this device</span>
-    : <span className="badge cloud" title="Processed in the cloud using only redacted text">☁️ Cloud · redacted text only</span>;
-}
-
-function Steps({ steps }) {
-  return <ol className="steps">{steps.map((s) => <li key={s.label} className={s.state}><span className="dot" />{s.label}{s.note && <em> {s.note}</em>}</li>)}</ol>;
-}
-
-function RedactedText({ text, map }) {
-  const vals = useMemo(() => Object.fromEntries(map.entries().map((e) => [e.token, e.value])), [map]);
-  return <pre className="doc">{text.split(/(\{[A-Z]+_\d+\})/g).map((part, i) => vals[part]
-    ? <mark key={i} className="token" title={`${tokenCategory(part)} — kept on this device`}>{tokenCategory(part)}</mark> : part)}</pre>;
-}
-
 export default function App() {
   const online = useOnline();
+  const [lang, setLang] = useState(savedLang);
+  const L = useMemo(() => strings(lang), [lang]);
+  const locale = (LANGS.find((l) => l.code === lang) || LANGS[0]).locale;
   const [device, setDevice] = useState('checking');
   const [download, setDownload] = useState(null);
   const [c, setCase] = useState(null); // the current letter
   const [steps, setSteps] = useState([]);
-  const [language, setLanguage] = useState('English');
   const [region, setRegion] = useState('California');
-  const [ledgerOpen, setLedgerOpen] = useState(false);
+  const [showSent, setShowSent] = useState(false);
   const [place, setPlace] = useState('');
   const imgRef = useRef(null);
   const update = (patch) => setCase((prev) => ({ ...prev, ...(typeof patch === 'function' ? patch(prev) : patch) }));
-  const step = (label, state, note) => setSteps((s) => { const o = s.filter((x) => x.label !== label); const i = s.findIndex((x) => x.label === label);
-    const n = { label, state, note }; if (i < 0) return [...s, n]; o.splice(i, 0, n); return o; });
+  const step = (key, state, extra = {}) => setSteps((s) => {
+    const i = s.findIndex((x) => x.key === key);
+    const n = { ...(i >= 0 ? s[i] : {}), key, label: L[key], state, ...extra };
+    if (i < 0) return [...s, n]; const o = [...s]; o[i] = n; return o;
+  });
 
   useEffect(() => { deviceModelStatus().then(setDevice); }, []);
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    try { localStorage.setItem('plainsight.lang', lang); } catch { /* storage unavailable */ }
+    setSteps((s) => s.map((x) => ({ ...x, label: L[x.key] })));
+  }, [lang]);
 
-  // When connectivity returns, send any explanation requests that were queued offline.
+  // When connectivity returns, send any explanation requests that were queued offline (redacted text only).
   useEffect(() => {
     if (!online || !pending().length) return;
     drain(async (job) => {
       const r = await explainInCloud(job);
-      setCase((prev) => prev?.id === job.caseId ? { ...prev, explanation: r.json, explanationSource: r.source, explanationLanguage: job.language, queued: false } : prev);
+      setCase((prev) => prev?.id === job.caseId ? { ...prev, explanation: r.json, explanationSource: r.source, explanationLang: job.langCode, queued: false } : prev);
     });
   }, [online]);
 
@@ -79,30 +65,32 @@ export default function App() {
   async function onFile(file) {
     if (!file) return;
     const id = crypto.randomUUID(), imageUrl = URL.createObjectURL(file);
-    setCase({ id, imageUrl, stage: 'reading' }); setSteps([]); setLedgerOpen(false);
-    step('Reading the letter on this device', 'active');
+    setCase({ id, imageUrl, stage: 'reading' }); setSteps([]); setShowSent(false);
+    scrollTo({ top: 0, behavior: 'smooth' });
+    step('stepRead', 'active', { engine: 'device' });
+    const t0 = performance.now();
     const ocr = await readImage(file);
-    step('Reading the letter on this device', 'done', `${ocr.lines.length} lines`);
+    step('stepRead', 'done', { note: L.lines(ocr.lines.length), ms: performance.now() - t0 });
     const map = new TokenMap();
     const base = regexRedact(ocr.text, map).text;
     update({ ocr, rawText: ocr.text, map });
 
     if (device === 'available') {
-      step('Finding deadlines with private on-device AI', 'active');
+      step('stepFacts', 'active', { engine: 'device' });
       const ex = await extractOnDevice(ocr.text).catch((e) => ({ error: e }));
-      if (!ex.error) { update({ facts: ex.json, factsSource: ex.source }); step('Finding deadlines with private on-device AI', 'done', `${(ex.ms / 1000).toFixed(1)} s`); }
-      else step('Finding deadlines with private on-device AI', 'failed');
-      step('Hiding names and numbers before anything can leave', 'active');
+      if (!ex.error) { update({ facts: ex.json, factsSource: ex.source }); step('stepFacts', 'done', { ms: ex.ms }); }
+      else step('stepFacts', 'failed');
+      step('stepHide', 'active', { engine: 'device' });
       const ent = await findEntitiesOnDevice(ocr.text).catch(() => null);
       const redacted = applyEntities(base, ent?.json, map);
       update({ redacted, redactionMode: ent ? 'nano' : 'rules', stage: 'result' });
-      step('Hiding names and numbers before anything can leave', 'done', `${map.entries().length} details protected`);
+      step('stepHide', 'done', { note: L.protectedN(map.entries().length), ms: ent?.ms });
     } else {
       // No on-device model: deterministic redaction, then the user reviews suggested names.
       const suggestions = nameCandidates(base);
       update({ baseRedacted: base, suggestions, accepted: new Set(suggestions), stage: 'review' });
-      step('Hiding numbers and addresses on this device', 'done', `${map.entries().length} found`);
-      step('Check the names we should hide', 'active');
+      step('stepHideRules', 'done', { engine: 'rules', note: L.foundN(map.entries().length) });
+      step('stepReview', 'active', { engine: 'rules' });
     }
   }
 
@@ -110,17 +98,19 @@ export default function App() {
     const names = c.suggestions.filter((s) => c.accepted.has(s));
     const redacted = applyEntities(c.baseRedacted, { names }, c.map);
     update({ redacted, redactionMode: 'review', stage: 'result' });
-    step('Check the names we should hide', 'done', `${names.length} hidden`);
-    if (!online) { step('Finding deadlines', 'failed', 'needs on-device AI or a connection'); return; }
+    step('stepReview', 'done', { note: L.hiddenN(names.length) });
+    if (!online) { step('stepFactsRedacted', 'failed', { note: L.needsAI }); return; }
     await findDeadlinesFromRedacted(redacted);
   }
 
   async function findDeadlinesFromRedacted(redacted) {
-    step('Finding deadlines (redacted text only)', 'active');
+    step('stepFactsRedacted', 'active', { engine: 'cloud' });
     update({ factsError: null });
     const ex = await extractFromRedacted(redacted).catch((e) => ({ error: e }));
-    if (!ex.error) { update({ facts: ex.json, factsSource: ex.source }); step('Finding deadlines (redacted text only)', 'done'); }
-    else { update({ factsError: true }); step('Finding deadlines (redacted text only)', 'failed', "couldn't reach the service"); }
+    if (!ex.error) {
+      update({ facts: ex.json, factsSource: ex.source });
+      step('stepFactsRedacted', 'done', { engine: ex.source === 'on_device' ? 'device' : 'cloud', ms: ex.ms });
+    } else { update({ factsError: true }); step('stepFactsRedacted', 'failed', { note: L.failedReach }); }
   }
 
   // Locate the source of the deadline in the photo so the user can confirm it.
@@ -131,29 +121,39 @@ export default function App() {
     img.complete ? go() : img.addEventListener('load', go, { once: true });
   }, [c?.facts?.deadline, c?.ocr]);
 
+  const deadline = c?.confirmedDeadline || c?.facts?.deadline;
+  const left = deadline ? daysUntil(deadline) : null;
+  const check = useMemo(() => (config.flag('deadline_check_enabled') && c?.rawText && c?.facts?.deadline
+    ? doubleCheck(c.rawText, c.facts.deadline, region) : null), [c?.rawText, c?.facts?.deadline, region]);
+
   async function explain() {
-    const d = c.confirmedDeadline || c.facts?.deadline;
-    const locale = (LANGS.find(([n]) => n === language) || LANGS[0])[1];
     // The weekday/date wording is computed on the device, so the model never has to do date arithmetic.
-    const job = { caseId: c.id, redactedText: c.redacted, region, language,
-      facts: { ...c.facts, deadline: d, deadline_text: d ? formatLong(d, locale) : '', urgency: urgencyFor(c.facts?.doc_type, d ? daysUntil(d) : null) } };
+    const job = { caseId: c.id, redactedText: c.redacted, region, language: PROMPT_LANGUAGE[lang], langCode: lang,
+      facts: { ...c.facts, deadline, deadline_text: deadline ? formatLong(deadline, locale) : '', urgency: urgencyFor(c.facts?.doc_type, left),
+        ...(check && check.status !== 'match' ? { deadline_recount: `By the letter's own counting rule the deadline would be ${formatLong(check.computed, 'en-US')}; advise acting by the earlier date and showing this to legal aid.` } : {}) } };
     if (!online) { enqueue(job); update({ queued: true }); return; }
-    update({ explaining: true });
-    try { const r = await explainInCloud(job); update({ explanation: r.json, explanationSource: r.source, explanationLanguage: language }); }
-    catch (e) { update({ explainError: String(e.message || e) }); }
+    update({ explaining: true }); step('stepExplain', 'active', { engine: 'cloud' });
+    try { const r = await explainInCloud(job); update({ explanation: r.json, explanationSource: r.source, explanationLang: lang }); step('stepExplain', 'done', { ms: r.ms }); }
+    catch (e) { update({ explainError: String(e.message || e) }); step('stepExplain', 'failed', { note: L.failedReach }); }
     finally { update({ explaining: false }); }
   }
 
+  async function findHelp() {
+    update({ helpLoading: true, helpPlace: place.trim() }); step('stepHelp', 'active', { engine: 'cloud' });
+    try { const r = await findOfficialHelp({ docType: c.facts.doc_type, region, place: place.trim(), language: PROMPT_LANGUAGE[lang] }); update({ help: r }); step('stepHelp', 'done', { ms: r.ms }); }
+    catch (e) { update({ helpError: String(e.message || e) }); step('stepHelp', 'failed', { note: L.failedReach }); }
+    finally { update({ helpLoading: false }); }
+  }
+
   const restore = (s) => (c?.map ? c.map.restore(s || '') : s);
-  const groundingOn = config.flag('grounding_enabled');
-  const t = UI[c?.explanationLanguage || language] || UI.English;
-  const deadline = c?.confirmedDeadline || c?.facts?.deadline;
-  const left = deadline ? daysUntil(deadline) : null;
+  const A = strings(c?.explanationLang || lang); // headings follow the language the answer was written in
+  const catLabel = (token) => L.cat[token.replace(/[{}]/g, '').replace(/_\d+$/, '')] || L.cat.other;
+  const docLabel = (k) => L.docType[k] || L.docType.other;
 
   function speak() {
     const e = c.explanation; if (!e) return;
     const u = new SpeechSynthesisUtterance([e.headline, e.what_it_means, e.deadline_explained, ...e.next_steps].map(restore).join('. '));
-    u.lang = (LANGS.find(([n]) => n === language) || LANGS[0])[1];
+    u.lang = (LANGS.find((l) => l.code === (c.explanationLang || lang)) || LANGS[0]).locale;
     speechSynthesis.cancel(); speechSynthesis.speak(u);
   }
 
@@ -164,151 +164,154 @@ export default function App() {
 
   return (
     <div className="app">
+      <a className="skip-link" href="#main">Skip to content</a>
       <header>
-        <div className="brand"><span className="logo">◐</span> Plainsight</div>
+        <button className="brand" onClick={() => setCase(null)} aria-label="Plainsight home"><Logo /> Plainsight</button>
         <div className="status">
-          <span className={`pill ${online ? 'ok' : 'off'}`}>{online ? 'Online' : 'Offline'}</span>
-          <span className={`pill ${device === 'available' ? 'ok' : 'warn'}`}>
-            {device === 'available' ? 'Private AI ready' : device === 'checking' ? 'Checking…' : 'Private AI not on this device'}
-          </span>
+          <label className="lang"><span className="sr-only">{L.language}</span>
+            <select value={lang} onChange={(e) => setLang(e.target.value)}>{LANGS.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}</select>
+          </label>
+          <span className={`pill ${online ? 'ok' : 'off'}`}>{online ? L.online : L.offline}</span>
+          <span className={`pill ${device === 'available' ? 'ok' : 'warn'}`}>{device === 'available' ? L.aiReady : device === 'checking' ? L.aiChecking : L.aiMissing}</span>
         </div>
       </header>
 
       {(device === 'downloadable' || device === 'downloading') && (
-        <div className="banner">
-          <div><b>Turn on private AI.</b> A one-time download lets Plainsight read letters entirely on this device, even offline.</div>
-          <button onClick={prepare} disabled={download !== null}>{download !== null ? `Downloading ${Math.round(download * 100)}%` : 'Download'}</button>
+        <div className="banner" role="status">
+          <div><b>{L.bannerTitle}</b> {L.bannerText}</div>
+          <button onClick={prepare} disabled={download !== null}>{download !== null ? L.downloading(Math.round(download * 100)) : L.download}</button>
         </div>
       )}
 
       {!c && (
-        <main className="home">
-          <h1>What does this letter mean, and when do I have to act?</h1>
-          <p className="lede">Take a photo of an eviction notice, court paper, benefits letter or bill. Plainsight reads it <b>on your device</b>, hides your name and numbers, and only then asks for help explaining it.</p>
+        <main id="main" className="home">
+          <div className="hero">
+            <div>
+              <p className="eyebrow">{L.tagline}</p>
+              <h1>{L.h1}</h1>
+              <p className="lede">{L.lede[0]}<b>{L.lede[1]}</b>{L.lede[2]}</p>
+            </div>
+            <HeroArt />
+          </div>
           <label className="drop">
             <input type="file" accept="image/*" capture="environment" onChange={(e) => onFile(e.target.files[0])} />
-            <span className="big">📄 Photograph or upload a letter</span>
-            <span className="small">JPEG or PNG · nothing is uploaded until you choose</span>
+            <span className="big">📄 {L.upload}</span>
+            <span className="small">{L.uploadHint}</span>
           </label>
           <div className="samples">
-            <span className="muted">No letter handy? Try a fictional sample:</span>
-            {SAMPLES.map(([label, file]) => (
-              <button key={file} onClick={async () => onFile(new File([await (await fetch(`/samples/${file}`)).blob()], file, { type: 'image/jpeg' }))}>{label}</button>
-            ))}
+            <span className="muted">{L.samplesLabel}</span>
+            {SAMPLES.map((s, i) => <button key={s.id} onClick={async () => onFile(await sampleFile(s))}>{L.samples[i]}</button>)}
           </div>
-          <ul className="promises">
-            <li>🔒 Your letter is read on this device.</li>
-            <li>👁️ You see exactly what would be sent, before it is sent.</li>
-            <li>✈️ Deadlines work offline.</li>
-          </ul>
+          <HowItWorks L={L} />
         </main>
       )}
 
       {c && (
-        <main className="case">
-          <div className="topbar"><button className="link" onClick={() => setCase(null)}>← New letter</button></div>
+        <main id="main" className="case">
+          <div className="topbar"><button className="link" onClick={() => setCase(null)}>{L.newLetter}</button></div>
           <img ref={imgRef} src={c.imageUrl} alt="" className="hidden-source" />
-          <Steps steps={steps} />
+          <Steps steps={steps} L={L} />
 
           {c.stage === 'review' && (
-            <section className="card">
-              <h2>Which of these should stay private?</h2>
-              <p className="muted">Private AI isn't available here, so we found these by pattern. Tap to keep or release. Numbers, addresses and phones are already hidden.</p>
+            <section className="card enter">
+              <h2>{L.reviewTitle}</h2>
+              <p className="muted">{L.reviewText}</p>
               <div className="chips">{c.suggestions.map((s) => (
-                <button key={s} className={`chip ${c.accepted.has(s) ? 'on' : ''}`}
+                <button key={s} aria-pressed={c.accepted.has(s)} className={`chip ${c.accepted.has(s) ? 'on' : ''}`}
                   onClick={() => update((p) => { const a = new Set(p.accepted); a.has(s) ? a.delete(s) : a.add(s); return { accepted: a }; })}>
                   {c.accepted.has(s) ? '🔒 ' : ''}{s}</button>))}
               </div>
-              <button className="primary" onClick={finishReview}>Continue</button>
+              <button className="primary" onClick={finishReview}>{L.continue}</button>
             </section>
           )}
 
           {c.factsError && !c.facts && (
-            <section className="card">
-              <p>We couldn't reach the explanation service. Your letter is still only on this device.</p>
-              <button className="primary" onClick={() => findDeadlinesFromRedacted(c.redacted)}>Try again</button>
+            <section className="card enter" role="alert">
+              <p>{L.retryText}</p>
+              <button className="primary" onClick={() => findDeadlinesFromRedacted(c.redacted)}>{L.retry}</button>
             </section>
           )}
 
           {c.facts && (
-            <section className={`card deadline ${left !== null && left <= 3 ? 'urgent' : ''}`}>
-              <div className="row"><span className="kicker">{c.facts.doc_type.replace(/_/g, ' ')}</span><Badge source={c.factsSource} /></div>
+            <section className={`card deadline enter ${left !== null && left <= 3 ? 'urgent' : ''}`} aria-labelledby="due-title">
+              <div className="row"><span className="kicker">{docLabel(c.facts.doc_type)}</span><Badge source={c.factsSource} L={L} /></div>
               {deadline ? <>
-                <h2 className="due">{left < 0 ? `Deadline passed ${-left} day${left === -1 ? '' : 's'} ago` : left === 0 ? 'Due today' : `${left} day${left === 1 ? '' : 's'} left`}</h2>
-                <p className="date">{(c.facts.deadline_reason || 'Respond').replace(/[.\s]+$/, '')} by <b>{formatLong(deadline)}</b></p>
-              </> : <h2 className="due calm">No deadline found</h2>}
-              {c.facts.amount_due && <p className="amount">Amount: <b>${c.facts.amount_due}</b></p>}
+                <h2 id="due-title" className="due">{left < 0 ? L.passed(-left) : left === 0 ? L.dueToday : L.daysLeft(left)}</h2>
+                <p className="date">{(c.facts.deadline_reason || L.respond).replace(/[.\s]+$/, '').replace(/^./, (x) => x.toUpperCase())} {L.by} <b>{formatLong(deadline, locale)}</b></p>
+              </> : <h2 id="due-title" className="due calm">{L.noDeadline}</h2>}
+              {c.facts.amount_due && Number(c.facts.amount_due) > 0 && <p className="amount">{L.amount}: <b>{Number(c.facts.amount_due).toLocaleString(locale, { style: 'currency', currency: 'USD' })}</b></p>}
               <p>{c.facts.action}</p>
               {deadline && c.deadlineCrop !== undefined && c.confirmed === undefined && (
                 <div className="confirm">
-                  <p className="muted">We read the date from this part of your letter. Is it right?</p>
-                  {c.deadlineCrop ? <img src={c.deadlineCrop} alt="Line of the letter that states the deadline" /> : <p className="muted">(Couldn't find the exact line — please check the letter.)</p>}
+                  <p className="muted">{L.confirmQ}</p>
+                  {c.deadlineCrop ? <img src={c.deadlineCrop} alt={L.confirmQ} /> : <p className="muted">{L.cropMissing}</p>}
                   <div className="row">
-                    <button className="primary" onClick={() => update({ confirmed: true })}>Yes, that's right</button>
-                    <button onClick={() => update({ confirmed: false })}>No, fix it</button>
+                    <button className="primary" onClick={() => update({ confirmed: true })}>{L.yes}</button>
+                    <button onClick={() => update({ confirmed: false })}>{L.fix}</button>
                   </div>
                 </div>
               )}
               {c.confirmed === false && (
-                <div className="confirm"><label>Correct date <input type="date" defaultValue={deadline} onChange={(e) => update({ confirmedDeadline: e.target.value })} /></label>
-                  <button className="primary" onClick={() => update({ confirmed: true })}>Save</button></div>
+                <div className="confirm"><label>{L.correctDate} <input type="date" defaultValue={deadline} onChange={(e) => update({ confirmedDeadline: e.target.value })} /></label>
+                  <button className="primary" onClick={() => update({ confirmed: true })}>{L.save}</button></div>
               )}
-              {c.confirmed && deadline && <button onClick={downloadReminder}>📅 Add a reminder</button>}
+              {c.confirmed && deadline && <button onClick={downloadReminder}>{L.reminder}</button>}
             </section>
           )}
 
+          {check && <DeadlineCheck check={check} L={L} locale={locale} />}
+
           {c.redacted && (
-            <section className="card ledger">
+            <section className="card ledger enter" aria-labelledby="ledger-title">
               <div className="row">
-                <h2>Privacy Ledger</h2>
-                <span className="muted">{c.redactionMode === 'nano' ? 'Found by on-device AI + rules' : c.redactionMode === 'review' ? 'Rules + your review' : 'Rules only'}</span>
+                <h2 id="ledger-title">{L.ledgerTitle}</h2>
+                <span className="muted small">{c.redactionMode === 'nano' ? L.modeNano : c.redactionMode === 'review' ? L.modeReview : L.modeRules}</span>
               </div>
-              <p><b>{c.map.entries().length} details</b> stay on this device. If you ask for an explanation, this is exactly what is sent:</p>
-              <ul className="protected">{c.map.entries().map((e) => <li key={e.token}><span>{tokenCategory(e.token)}</span><code>{e.value.replace(/\s+/g, ' ')}</code></li>)}</ul>
-              <button className="link" onClick={() => setLedgerOpen((o) => !o)}>{ledgerOpen ? 'Hide' : 'Show'} the exact text that would be sent</button>
-              {ledgerOpen && <RedactedText text={c.redacted} map={c.map} />}
-              <p className="fine">Dates, amounts and the court or agency type are kept so the explanation can be accurate.</p>
+              <p>{L.ledgerIntro}</p>
+              <AnimatedLedger raw={c.rawText} entries={c.map.entries()} label={catLabel} L={L} />
+              <button className="link" aria-expanded={showSent} onClick={() => setShowSent((o) => !o)}>{showSent ? L.hideSent : L.showSent}</button>
+              {showSent && <pre className="doc sent">{c.redacted.split(/(\{[A-Z]+_\d+\})/g).map((part, i) => /^\{[A-Z]+_\d+\}$/.test(part)
+                ? <mark key={i} className="token">{catLabel(part)}</mark> : part)}</pre>}
+              <p className="fine">{L.ledgerKeep}</p>
             </section>
           )}
 
           {c.redacted && c.facts && (
-            <section className="card explain">
-              <h2>Explain my options</h2>
+            <section className="card explain enter" aria-labelledby="explain-title">
+              <h2 id="explain-title">{L.explainTitle}</h2>
               <div className="row controls">
-                <label>Language <select value={language} onChange={(e) => setLanguage(e.target.value)}>{LANGS.map(([n]) => <option key={n}>{n}</option>)}</select></label>
-                <label>Where you live <select value={region} onChange={(e) => setRegion(e.target.value)}>{REGIONS.map((r) => <option key={r}>{r}</option>)}</select></label>
+                <label>{L.language} <select value={lang} onChange={(e) => setLang(e.target.value)}>{LANGS.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}</select></label>
+                <label>{L.region} <select value={region} onChange={(e) => setRegion(e.target.value)}>{REGIONS.map((r) => <option key={r}>{r}</option>)}</select></label>
               </div>
               {!c.explanation && !c.queued && (
-                <button className="primary" onClick={explain} disabled={c.explaining}>{c.explaining ? 'Explaining…' : online ? 'Send redacted text and explain' : 'Queue for when I\'m online'}</button>
+                <button className="primary" onClick={explain} disabled={c.explaining}>{c.explaining ? L.explaining : online ? L.sendExplain : L.queue}</button>
               )}
-              {c.queued && <p className="queued">✈️ Saved. The redacted text will be sent automatically when you're back online.</p>}
-              {c.explainError && <p className="error">{c.explainError}</p>}
+              {c.explaining && <div className="skeleton" aria-hidden="true"><span /><span /><span /></div>}
+              {c.queued && <p className="queued" role="status">{L.queued}</p>}
+              {c.explainError && <p className="error" role="alert">{c.explainError}</p>}
               {c.explanation && (
-                <div className="answer">
-                  <div className="row"><Badge source={c.explanationSource} /><button className="link" onClick={speak}>🔊 {t.read}</button></div>
+                <div className="answer enter" lang={c.explanationLang}>
+                  <div className="row"><Badge source={c.explanationSource} L={L} /><button className="link" onClick={speak}>🔊 {A.read}</button></div>
                   <h3>{restore(c.explanation.headline)}</h3>
                   <p>{restore(c.explanation.what_it_means)}</p>
-                  <p><b>{t.deadline}:</b> {restore(c.explanation.deadline_explained)}</p>
-                  <h4>{t.options}</h4>
+                  <p><b>{A.aDeadline}:</b> {restore(c.explanation.deadline_explained)}</p>
+                  <h4>{A.aOptions}</h4>
                   <ul>{c.explanation.options.map((o, i) => <li key={i}><b>{restore(o.title)}</b> — {restore(o.detail)}</li>)}</ul>
-                  <h4>{t.next}</h4>
+                  <h4>{A.aNext}</h4>
                   <ol>{c.explanation.next_steps.map((s, i) => <li key={i}>{restore(s)}</li>)}</ol>
-                  <h4>{t.help}</h4>
+                  <h4>{A.aHelp}</h4>
                   <ul>{c.explanation.get_help.map((s, i) => <li key={i}>{restore(s)}</li>)}</ul>
-                  <p className="fine">{restore(c.explanation.caution)} {t.restored}</p>
-                  {groundingOn && !c.help && <label className="place">City or county (optional — the only extra detail sent to search)
-                    <input value={place} onChange={(e) => setPlace(e.target.value)} placeholder="e.g. Fresno" /></label>}
-                  {groundingOn && !c.help && <button disabled={c.helpLoading || !online} onClick={async () => {
-                    update({ helpLoading: true, helpPlace: place.trim() });
-                    try { update({ help: await findOfficialHelp({ docType: c.facts.doc_type, region, place: place.trim(), language }) }); }
-                    catch (e) { update({ helpError: String(e.message || e) }); } finally { update({ helpLoading: false }); }
-                  }}>{c.helpLoading ? 'Searching…' : `🔎 Find official help in ${region}`}</button>}
-                  {c.helpError && <p className="error">{c.helpError}</p>}
+                  <p className="fine">{restore(c.explanation.caution)} {A.restored}</p>
+                  {config.flag('grounding_enabled') && !c.help && <>
+                    <label className="place">{L.placeLabel}<input value={place} onChange={(e) => setPlace(e.target.value)} placeholder={L.placeHint} /></label>
+                    <button disabled={c.helpLoading || !online} onClick={findHelp}>{c.helpLoading ? L.searching : L.findHelp(region)}</button>
+                  </>}
+                  {c.helpError && <p className="error" role="alert">{c.helpError}</p>}
                   {c.help && (
-                    <div className="help">
-                      <div className="row"><h4>Official help</h4><span className="fine">Searched with only: “{c.facts.doc_type.replace(/_/g, ' ')}”, {c.helpPlace ? `${c.helpPlace}, ` : ''}{region}</span></div>
+                    <div className="help enter">
+                      <div className="row"><h4>{L.officialHelp}</h4><span className="fine">{L.searchedWith} “{docLabel(c.facts.doc_type)}”, {c.helpPlace ? `${c.helpPlace}, ` : ''}{region}</span></div>
                       <p className="helptext">{c.help.text}</p>
-                      <p className="fine">Found with Google Search. Check phone numbers and hours on each organization's own site.</p>
+                      <p className="fine">{L.helpNote}</p>
                       {c.help.sources.length > 0 && <ul className="sources">{c.help.sources.map((s) => <li key={s.uri}><a href={s.uri} target="_blank" rel="noreferrer">{s.title}</a></li>)}</ul>}
                       {c.help.searchEntryPointHtml && <iframe className="suggestions" title="Google Search suggestions" sandbox="allow-popups allow-popups-to-escape-sandbox" srcDoc={c.help.searchEntryPointHtml} />}
                     </div>
@@ -319,7 +322,7 @@ export default function App() {
           )}
         </main>
       )}
-      <footer>Plainsight gives general information, not legal advice.</footer>
+      <footer>{L.footer}</footer>
     </div>
   );
 }
