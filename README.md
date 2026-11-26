@@ -36,6 +36,7 @@ Built for Google's **#BuildHybridAI 2026** hackathon · Web (Chrome + Gemini Nan
 | 🌐 **Live app** (no sign-in; fictional samples dated today) | https://plainsight-hybrid-2026.web.app |
 | ▶ **Demo video** (2:52, English captions) | https://youtu.be/t0UAp13JyZ0 |
 | 💻 **Source code** | https://github.com/TusharTechs/plainsight |
+| 🏆 **Devpost project** | https://devpost.com/software/plainsight-odqkir |
 | 🧭 **How to test it in 60 seconds** | [Try it](#try-it-in-60-seconds) |
 | 🏗 **Architecture + hybrid routing table** | [Architecture](#architecture) |
 | 🔥 **Every Firebase product and where it's called** | [Firebase usage](#firebase-usage) |
