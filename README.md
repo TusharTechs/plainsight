@@ -29,7 +29,7 @@ Built for Google's **#BuildHybridAI 2026** hackathon · Web (Chrome + Gemini Nan
 
 ---
 
-## Links for judges
+## Links
 
 | What | Where |
 |---|---|
