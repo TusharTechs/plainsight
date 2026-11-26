@@ -24,22 +24,28 @@ function useOnline() {
 
 // Chrome's built-in on-device Translator, when present: puts the on-device facts (written in English by
 // Gemini Nano) into the reader's language without sending them anywhere. Silently does nothing otherwise.
-function useDeviceTranslation(text, lang) {
-  const [out, setOut] = useState(null);
+// Picking a language is the user gesture Chrome needs to download a language pack the first time.
+const translators = {};
+function warmTranslator(lang) {
+  if (lang === 'en' || typeof Translator === 'undefined') return;
+  translators[lang] ??= Translator.create({ sourceLanguage: 'en', targetLanguage: lang }).catch(() => { delete translators[lang]; return null; });
+}
+function useDeviceTranslation(texts, lang) {
+  const [out, setOut] = useState([]);
+  const key = JSON.stringify(texts);
   useEffect(() => {
-    setOut(null);
-    if (!text || lang === 'en' || typeof Translator === 'undefined') return;
+    setOut([]);
+    if (!texts.some(Boolean) || lang === 'en' || typeof Translator === 'undefined') return;
     let live = true;
     (async () => {
       try {
-        const opts = { sourceLanguage: 'en', targetLanguage: lang };
-        if ((await Translator.availability(opts)) !== 'available') return;
-        const tr = await Translator.create(opts);
-        const r = await tr.translate(text); if (live) setOut(r);
+        if (!translators[lang] && (await Translator.availability({ sourceLanguage: 'en', targetLanguage: lang })) === 'available') warmTranslator(lang);
+        const tr = await translators[lang]; if (!tr) return;
+        const r = await Promise.all(texts.map((t) => (t ? tr.translate(t) : null))); if (live) setOut(r);
       } catch { /* not available for this pair */ }
     })();
     return () => { live = false; };
-  }, [text, lang]);
+  }, [key, lang]);
   return out;
 }
 
@@ -187,7 +193,8 @@ export default function App() {
   const left = deadline ? daysUntil(deadline) : null;
   // Free-text facts written by Nano from the RAW letter are tokenized before anything can leave.
   const safeFacts = useMemo(() => (c?.facts && c?.redacted ? redactFacts(c.facts, c.map) : null), [c?.facts, c?.redacted]);
-  const translatedAction = useDeviceTranslation(c?.factsSource === 'on_device' ? c?.facts?.action : null, lang);
+  const onDeviceFacts = c?.factsSource === 'on_device';
+  const [translatedAction, translatedReason] = useDeviceTranslation(onDeviceFacts ? [c?.facts?.action, c?.facts?.deadline_reason] : [], lang);
 
   function buildJob() {
     return { caseId: c.id, redactedText: c.redacted, region, language: PROMPT_LANGUAGE[lang], langCode: lang,
@@ -244,7 +251,7 @@ export default function App() {
   const pickFile = (e) => { onFile(e.target.files[0]); e.target.value = ''; };
   const deviceLabel = device === 'available' ? L.aiReady : device === 'checking' ? L.aiChecking : L.aiMissing;
   const canned = (t) => L.canned?.[t] || t; // fixed safety phrases from code are translated here
-  const reasonText = (c?.facts?.deadline_reason ? canned(restore(c.facts.deadline_reason)) : L.respond).replace(/[.\s]+$/, '').replace(/^./, (x) => x.toUpperCase());
+  const reasonText = (translatedReason || (c?.facts?.deadline_reason ? canned(restore(c.facts.deadline_reason)) : L.respond)).replace(/[.\s]+$/, '').replace(/^./, (x) => x.toUpperCase());
   const showDeadlineCard = c?.facts && (!needsServed || served);
 
   return (
@@ -254,7 +261,7 @@ export default function App() {
         <button className="brand" onClick={goHome} aria-label="Plainsight home"><Logo /> <span>Plainsight</span></button>
         <div className="status">
           <label className="lang"><span className="sr-only">{L.language}</span>
-            <Icon name="translate" /><select value={lang} onChange={(e) => setLang(e.target.value)}>{LANGS.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}</select>
+            <Icon name="translate" /><select value={lang} onChange={(e) => { warmTranslator(e.target.value); setLang(e.target.value); }}>{LANGS.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}</select>
           </label>
           <span className={`pill ${online ? 'ok' : 'off'}`}><Icon name={online ? 'wifi' : 'wifiOff'} />{online ? L.online : L.offline}</span>
           <span className={`pill ${device === 'available' ? 'ok' : 'info'}`} title={device === 'available' ? L.onDeviceTitle : L.aiMissingTitle}>
@@ -384,7 +391,7 @@ export default function App() {
             <section className="card explain enter" aria-labelledby="explain-title">
               <h2 id="explain-title"><Icon name="spark" />{L.explainTitle}</h2>
               <div className="row controls">
-                <label>{L.language} <select value={lang} onChange={(e) => setLang(e.target.value)}>{LANGS.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}</select></label>
+                <label>{L.language} <select value={lang} onChange={(e) => { warmTranslator(e.target.value); setLang(e.target.value); }}>{LANGS.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}</select></label>
               </div>
               <SentView L={L} prompt={c.sentPrompt || explainRequest(buildJob())} entries={c.map.entries()} catLabel={catLabel} sent={!!c.explanation} />
               {!c.explanation && !c.queued && !c.explaining && (
