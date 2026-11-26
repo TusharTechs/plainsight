@@ -15,9 +15,11 @@ import ImageIO
         let t = Date()
         await c.start()
         if c.stage == .review { await c.finishReview() }
+        if c.needsServed { c.servedOn = DeadlineCheck.iso(Calendar.current.date(byAdding: .day, value: -1, to: .now)!) } // "Yesterday"
         func out(_ s: String) { print("AUTOTEST " + s); fflush(stdout) }
         out("onDevice=\(LetterAI.onDeviceStatus) facts=\(c.facts.map { "\($0)" } ?? "nil") engine=\(c.factsEngine?.rawValue ?? "nil")")
         out("onDeviceError=\(c.onDeviceError?.prefix(300) ?? "none")")
+        out("needsServed=\(c.needsServed) deadline=\(c.deadline ?? "nil") safeFacts=\(c.safeFacts.map { "\($0.deadlineReason) | \($0.action) | \($0.summary)" } ?? "nil")")
         out("crop=\(c.deadlineCrop != nil) mode=\(c.redactionMode) protected=\(c.map.entries.map(\.value).joined(separator: " | "))")
         out("sent=\(c.redacted.replacingOccurrences(of: "\n", with: " ⏎ "))")
         if let rc = c.recount(region: "California") { out("recount stated=\(rc.stated) computed=\(rc.computed) status=\(rc.status) skipped=\(rc.days.filter { $0.skipped != nil }.map { $0.holidayName ?? $0.skipped! })") } else { out("recount none") }

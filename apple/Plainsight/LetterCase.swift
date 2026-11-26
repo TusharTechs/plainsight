@@ -28,11 +28,25 @@ import Observation
     var helpLoading = false
     var error: String?
     var onDeviceError: String?
+    var factsMs: Double?
+    var needsServed = false          // court papers with a counting rule but no printed date
+    var servedOn: String?
+    var region = "California"
 
     init(image: CGImage) { self.image = image }
 
-    var deadline: String? { let d = confirmedDeadline ?? facts?.deadline; return (d?.isEmpty ?? true) ? nil : d }
+    /// Deadline counted from the day the papers were served (when the letter prints only a rule).
+    var served: DeadlineRecount? { guard needsServed, let s = servedOn, let r = read else { return nil }; return DeadlineCheck.fromService(text: r.text, served: s, region: region) }
+    /// The date the letter states (or the one counted from service).
+    var stated: String? {
+        if needsServed { return served?.computed }
+        let d = confirmedDeadline ?? facts?.deadline; return (d?.isEmpty ?? true) ? nil : d
+    }
+    var check: DeadlineRecount? { guard !needsServed, let r = read, let d = stated else { return nil }; return DeadlineCheck.recount(text: r.text, stated: d, region: region) }
+    /// Headline and reminder use the EARLIER of the stated and recounted dates, to be safe.
+    var deadline: String? { if let c = check, c.status == .letterLater { return c.computed }; return stated }
     var daysLeft: Int? { deadline.flatMap { Dates.daysUntil($0) } }
+    var docType: String? { facts?.docType ?? (needsServed ? "court_summons" : nil) }
 
     /// engine: "device" | "rules" | "cloud" — shown as "what ran where" next to each step.
     private func step(_ label: String, _ state: String, _ note: String = "", engine: String? = nil, ms: Double? = nil) {
@@ -50,24 +64,32 @@ import Observation
             read = r
             step("Reading the letter on this device", "done", "\(r.lines.count) lines", ms: Date().timeIntervalSince(t0))
             baseRedacted = Redactor.rules(r.text, map: map)
+            if let rule = DeadlineCheck.rule(in: r.text), rule.start == nil, rule.afterService { needsServed = true }
             var onDeviceFacts: Facts?
             if LetterAI.onDeviceAvailable {
                 step("Finding deadlines with private on-device AI", "active", engine: "device")
                 let t = Date()
                 do { onDeviceFacts = try await LetterAI.extractOnDevice(r.text) } catch { onDeviceError = "\(error)" }
+                factsMs = onDeviceFacts == nil ? nil : Date().timeIntervalSince(t)
                 step("Finding deadlines with private on-device AI", onDeviceFacts == nil ? "failed" : "done",
-                     onDeviceFacts == nil ? "switching to rules + your review" : "", ms: onDeviceFacts == nil ? nil : Date().timeIntervalSince(t))
+                     onDeviceFacts == nil ? "switching to rules + your review" : LetterAI.modelName(.onDevice), ms: factsMs)
             }
             if let onDeviceFacts {
                 facts = onDeviceFacts; factsEngine = .onDevice
                 locateDeadline()
                 step("Hiding names and numbers before anything can leave", "active", engine: "device")
                 let te = Date()
-                let entities = (try? await LetterAI.findEntitiesOnDevice(r.text)) ?? [:]
+                guard let entities = try? await LetterAI.findEntitiesOnDevice(r.text) else {
+                    // The model couldn't list names: let the person check the rule-based suggestions instead.
+                    step("Hiding names and numbers before anything can leave", "failed", "check the names below")
+                    suggestions = Redactor.nameCandidates(baseRedacted); accepted = Set(suggestions)
+                    step("Check the names we should hide", "active", engine: "rules")
+                    stage = .review; return
+                }
                 // Union with rule-based name suggestions: a model can miss a name; over-hiding costs less than a leak.
                 var merged = entities; merged["NAMES"] = Redactor.nameCandidates(baseRedacted)
                 redacted = Redactor.apply(merged, to: baseRedacted, map: map)
-                redactionMode = entities.isEmpty ? "rules only" : "on-device AI + rules"
+                redactionMode = "on-device AI + rules"
                 step("Hiding names and numbers before anything can leave", "done", "\(map.entries.count) details protected", ms: Date().timeIntervalSince(te))
                 stage = .result
             } else {
@@ -84,46 +106,50 @@ import Observation
         redactionMode = "rules + your review"
         step("Check the names we should hide", "done", "\(accepted.count) hidden")
         stage = .result
+        if facts != nil { return } // on-device facts already found; only the name check was needed
         step("Finding deadlines (redacted text only)", "active", engine: "cloud")
         let tf = Date()
-        do { facts = try await LetterAI.extractFromRedacted(redacted); factsEngine = .cloud; locateDeadline()
-             step("Finding deadlines (redacted text only)", "done", ms: Date().timeIntervalSince(tf)) }
+        do { facts = try await LetterAI.extractFromRedacted(redacted); factsEngine = .cloud; factsMs = Date().timeIntervalSince(tf); locateDeadline()
+             step("Finding deadlines (redacted text only)", "done", LetterAI.modelName(.cloud), ms: factsMs) }
         catch { self.error = error.localizedDescription; step("Finding deadlines (redacted text only)", "failed") }
     }
 
     private func locateDeadline() {
-        guard let d = facts?.deadline, !d.isEmpty, let r = read else { return }
+        guard !needsServed, let d = facts?.deadline, !d.isEmpty, let r = read else { return }
         deadlineCrop = TextReader.crop(image, to: Dates.lines(for: d, in: r.lines))
     }
 
-    func recount(region: String) -> DeadlineRecount? {
-        guard let r = read, let d = facts?.deadline, !d.isEmpty else { return nil }
-        return DeadlineCheck.recount(text: r.text, stated: d, region: region)
-    }
+    func recount(region: String) -> DeadlineRecount? { self.region = region; return check ?? served }
+
+    /// Facts as they may leave the device: free text tokenized with the same map as the letter.
+    var safeFacts: Facts? { facts.map { Redactor.redactFacts($0, map: map) } }
 
     func explain(region: String, language: String, locale: Locale) async {
-        guard let facts else { return }
+        guard var sendFacts = safeFacts else { return }
+        self.region = region
         explaining = true; defer { explaining = false }
         step("Explaining your options (redacted text only)", "active", engine: "cloud")
         let t = Date()
-        var note = ""
-        if let rc = recount(region: region), rc.status != .match {
-            note = "By the letter's own counting rule the deadline would be \(Dates.long(rc.computed, locale: locale)) (quote this date exactly); advise acting by the earlier date and showing this to legal aid."
+        var note = "", basis = ""
+        if let rc = check, rc.status != .match {
+            note = "By the letter's own counting rule the deadline would be \(Dates.long(rc.computed, locale: locale))."
         }
+        if let sv = served { basis = "rule: \(sv.n) \(sv.kind.rawValue) days after service; served_on: \(Dates.long(sv.start, locale: locale)); counted_on_device: true" }
+        sendFacts.deadline = deadline ?? ""
         do {
-            explanation = try await LetterAI.explain(redacted: redacted, facts: facts,
+            explanation = try await LetterAI.explain(redacted: redacted, facts: sendFacts,
                 deadlineText: deadline.map { Dates.long($0, locale: locale) } ?? "",
-                urgency: Dates.urgency(docType: facts.docType, daysLeft: daysLeft), region: region, language: language, recountNote: note)
-            step("Explaining your options (redacted text only)", "done", ms: Date().timeIntervalSince(t))
+                urgency: Dates.urgency(docType: sendFacts.docType, daysLeft: daysLeft), region: region, language: language, recountNote: note, basis: basis)
+            step("Explaining your options (redacted text only)", "done", LetterAI.modelName(.cloud), ms: Date().timeIntervalSince(t))
         } catch { self.error = error.localizedDescription; step("Explaining your options (redacted text only)", "failed") }
     }
 
     func findHelp(region: String, place: String, language: String) async {
-        guard let facts else { return }
+        guard let docType else { return }
         helpLoading = true; defer { helpLoading = false }
         step("Searching for official help (letter type + place only)", "active", engine: "cloud")
         let t = Date()
-        do { help = try await LetterAI.findOfficialHelp(docType: facts.docType, region: region, place: place, language: language)
+        do { help = try await LetterAI.findOfficialHelp(docType: docType, region: region, place: place, language: language)
              step("Searching for official help (letter type + place only)", "done", ms: Date().timeIntervalSince(t)) }
         catch { self.error = error.localizedDescription; step("Searching for official help (letter type + place only)", "failed") }
     }

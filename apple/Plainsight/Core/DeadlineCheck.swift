@@ -5,7 +5,7 @@ import Foundation
 struct DeadlineRecount: Sendable {
     enum Kind: String, Sendable { case court, business, calendar }
     enum Status: Sendable { case match, letterEarlier, letterLater }
-    struct Day: Sendable, Identifiable { let date: String; let skipped: String?; let holidayName: String?; let count: Int?; var id: String { date } }
+    struct Day: Sendable, Identifiable { let date: String; var skipped: String?; let holidayName: String?; let count: Int?; var id: String { date } }
     let n: Int
     let kind: Kind
     let start: String
@@ -13,6 +13,7 @@ struct DeadlineRecount: Sendable {
     let stated: String
     let status: Status
     let days: [Day]
+    var fromService = false
 }
 
 enum DeadlineCheck {
@@ -22,7 +23,7 @@ enum DeadlineCheck {
         "2026-11-11": "Veterans Day", "2026-11-26": "Thanksgiving", "2026-12-25": "Christmas",
         "2027-01-01": "New Year's Day", "2027-01-18": "Martin Luther King Jr. Day", "2027-02-15": "Presidents' Day", "2027-05-31": "Memorial Day",
         "2027-06-18": "Juneteenth (observed)", "2027-07-05": "Independence Day (observed)", "2027-09-06": "Labor Day", "2027-10-11": "Columbus Day",
-        "2027-11-11": "Veterans Day", "2027-11-25": "Thanksgiving", "2027-12-24": "Christmas (observed)",
+        "2027-11-11": "Veterans Day", "2027-11-25": "Thanksgiving", "2027-12-24": "Christmas (observed)", "2027-12-31": "New Year's Day (observed)",
     ]
     private static let california: [String: String] = [
         "2026-02-12": "Lincoln's Birthday", "2026-03-31": "Cesar Chavez Day", "2026-09-25": "Native American Day", "2026-11-27": "Day after Thanksgiving",
@@ -49,7 +50,8 @@ enum DeadlineCheck {
     }
 
     /// Reads the counting rule and start date from the letter's own text.
-    static func rule(in text: String) -> (n: Int, kind: DeadlineRecount.Kind, start: String)? {
+    /// `start` is nil when the letter prints no start date (a real summons never says when it was served).
+    static func rule(in text: String) -> (n: Int, kind: DeadlineRecount.Kind, start: String?, afterService: Bool)? {
         let flat = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         guard let m = firstMatch("\\b(?:within|you have|have)\\s+(?:([a-z]+)\\s*)?\\(?(\\d{1,3})?\\)?\\s*(court|business|calendar)?\\s*days?\\b", flat) else { return nil }
         guard let n = Int(m[2]) ?? words[m[1].lowercased()] else { return nil }
@@ -60,8 +62,8 @@ enum DeadlineCheck {
         let startMatch = firstMatch("(date served|served on|date of service)\\s*:?\\s*([a-z]+ \\d{1,2},? 20\\d\\d)", flat)
             ?? firstMatch("(date of notice|notice date|dated)\\s*:?\\s*([a-z]+ \\d{1,2},? 20\\d\\d)", flat)
             ?? firstMatch("(date)\\s*:\\s*([a-z]+ \\d{1,2},? 20\\d\\d)", flat)
-        guard let s = startMatch, let start = written(s[2]) else { return nil }
-        return (n, kind, iso(start))
+        let start = startMatch.flatMap { written($0[2]) }.map(iso)
+        return (n, kind, start, tail.contains("served") || tail.contains("service"))
     }
 
     static func count(n: Int, kind: DeadlineRecount.Kind, start: String, region: String) -> (deadline: String, days: [DeadlineRecount.Day])? {
@@ -76,12 +78,26 @@ enum DeadlineCheck {
             if !skip { counted += 1 }
             days.append(.init(date: key, skipped: skip ? (holiday != nil ? "holiday" : "weekend") : nil, holidayName: holiday, count: skip ? nil : counted))
         }
+        // Calendar-day periods ending on a weekend or court holiday move to the next court day (e.g. Cal. CCP 12a).
+        func closed(_ x: Date) -> Bool { let w = cal.component(.weekday, from: x); return w == 1 || w == 7 || hol[iso(x)] != nil }
+        while kind == .calendar, !days.isEmpty, closed(d), days.count < 130 {
+            days[days.count - 1].skipped = hol[days[days.count - 1].date] != nil ? "holiday" : "weekend"
+            d = cal.date(byAdding: .day, value: 1, to: d)!
+            let key = iso(d)
+            days.append(.init(date: key, skipped: closed(d) ? (hol[key] != nil ? "holiday" : "weekend") : nil, holidayName: hol[key], count: closed(d) ? nil : counted))
+        }
         return days.last.map { ($0.date, days) }
     }
 
     static func recount(text: String, stated: String, region: String) -> DeadlineRecount? {
-        guard !stated.isEmpty, let r = rule(in: text), let c = count(n: r.n, kind: r.kind, start: r.start, region: region) else { return nil }
+        guard !stated.isEmpty, let r = rule(in: text), let start = r.start, let c = count(n: r.n, kind: r.kind, start: start, region: region) else { return nil }
         let status: DeadlineRecount.Status = c.deadline == stated ? .match : c.deadline > stated ? .letterEarlier : .letterLater
-        return DeadlineRecount(n: r.n, kind: r.kind, start: r.start, computed: c.deadline, stated: stated, status: status, days: c.days)
+        return DeadlineRecount(n: r.n, kind: r.kind, start: start, computed: c.deadline, stated: stated, status: status, days: c.days)
+    }
+
+    /// Papers with a counting rule but no start date: count from the day the person says they got them.
+    static func fromService(text: String, served: String, region: String) -> DeadlineRecount? {
+        guard let r = rule(in: text), let c = count(n: r.n, kind: r.kind, start: served, region: region) else { return nil }
+        return DeadlineRecount(n: r.n, kind: r.kind, start: served, computed: c.deadline, stated: c.deadline, status: .match, days: c.days, fromService: true)
     }
 }

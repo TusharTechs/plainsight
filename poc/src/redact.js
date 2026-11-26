@@ -36,6 +36,9 @@ export class TokenMap {
   restore(text) { let t = text; for (const { token, value } of this.entries()) t = t.split(token).join(value); return t; }
 }
 
+/** Regex source matching `v` literally, tolerant of OCR line wraps (any whitespace, and "Delgado-\nReyes"). */
+export const looseRe = (v) => v.replace(/-\s+/g, '-').replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+').replace(/-/g, '-\\s*');
+
 // Replace entity strings returned by the on-device model (names, orgs, extra ids) with tokens.
 export function applyEntities(text, entities, map) {
   let out = text;
@@ -43,8 +46,7 @@ export function applyEntities(text, entities, map) {
   for (const [cat, arr] of Object.entries(entities || {})) for (const v of arr || []) if (v && v.trim().length > 2) list.push([cat, v.trim()]);
   list.sort((a, b) => b[1].length - a[1].length); // longest first
   for (const [cat, v] of list) {
-    const esc = v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
-    out = out.replace(new RegExp(esc, 'gi'), (m) => map.token(cat.toUpperCase(), m));
+    out = out.replace(new RegExp(looseRe(v), 'gi'), (m) => map.token(cat.toUpperCase(), m));
   }
   return out;
 }
@@ -63,18 +65,21 @@ const STOP = new Set(('January February March April May June July August Septemb
   'Parent Guardian Student Immunization Interpretation Date Service Client Lease Change Terms Tenancy Increase ' +
   'Termination Entry Intent Dwelling Hours Repairs Maintenance Paragraph Consent Calfresh Renewal Interview ' +
   'Automated Note Any Assistant Instruction System Ignore Return Report Hereby Notified Required Possession ' +
-  'Day Days Pay Or Quit To Of And For Three Fourteen Sixty Five Ten Notice Citacion Judicial Patient Statement').split(' '));
+  'Day Days Pay Or Quit To Of And For Three Fourteen Sixty Five Ten Notice Citacion Judicial Patient Statement ' +
+  'Are Being Sued By Is Be Will Must May Not No Response Written Answer Filing Fee Waiver Clerk Detainer Plaintiff\'s Attorney Phone').split(' '));
 // Label words match in any case ("To", "TO", "DEFENDANT"); the captured name must still be capitalized.
 const anyCase = (w) => `(?:${w}|${w[0].toUpperCase() + w.slice(1)}|${w.toUpperCase()})`;
 const LABEL = new RegExp(`\\b(?:${['to', 'tenant', 'patient', 'defendant', 'plaintiff', 'parent/guardian', 'guardian', 'dear',
   'attention', 'owner/agent', 'agent', 'questions'].map(anyCase).join('|')})\\s*:?\\s+((?:[A-Z][A-Za-z'\\-]+ ?){2,4})`, 'g');
-const CAPSEQ = /\b(?:[A-Z][a-z'\-]+|[A-Z]{2,})(?:\s+(?:[A-Z][a-z'\-]+|[A-Z]{2,}|LLC|Inc\.?|Corp\.?|&)){1,3}\b/g;
+// Names sit on one line: join words with spaces/tabs only, never across a line break.
+const CAPSEQ = /\b(?:[A-Z][a-z'\-]+|[A-Z]{2,})(?:[ \t]+(?:[A-Z][a-z'\-]+|[A-Z]{2,}|LLC|Inc\.?|Corp\.?|&)){1,3}\b/g;
 
-export function nameCandidates(text) {
+export function nameCandidates(input) {
+  const text = input.replace(/(\w)-\s*\n\s*(\w)/g, '$1-$2'); // re-join names split across a line wrap ("Delgado-\nReyes")
   const found = new Map();
   const add = (s) => {
     const isStop = (w) => STOP.has(w[0] + w.slice(1).toLowerCase().replace(/[,.;:]$/, '')) || /^\d/.test(w);
-    let words = s.trim().replace(/[,.;:]+$/, '').split(/\s+/);
+    let words = s.trim().replace(/[,.;:\-]+$/, '').split(/\s+/);
     while (words.length && isStop(words[0])) words.shift();          // trim generic words at the edges only,
     while (words.length && isStop(words.at(-1)) && !/^(LLC|Inc|Corp)/.test(words.at(-1))) words.pop(); // keep inner ones
     const informative = words.filter((w) => !isStop(w) && !/^(LLC|Inc\.?|Corp\.?|&)$/.test(w));
@@ -85,7 +90,32 @@ export function nameCandidates(text) {
   };
   for (const m of text.matchAll(LABEL)) add(m[1]);
   for (const m of text.matchAll(CAPSEQ)) add(m[0]);
-  return [...found.values()];
+  // Drop a suggestion that is just the start of a longer one ("Maria Delgado" vs "Maria Delgado-Reyes").
+  const all = [...found.values()];
+  return all.filter((v) => !all.some((o) => o !== v && o.toLowerCase().startsWith(v.toLowerCase())));
+}
+
+/** Replaces every value already in the token map (and any rule-matched identifier) inside a short text. */
+export function tokenizeKnown(text, map) {
+  if (!text) return text;
+  let out = regexRedact(String(text), map).text;
+  const vals = map.entries().filter((e) => e.value.trim().length > 2).sort((a, b) => b.value.length - a.value.length);
+  for (const { token, value } of vals) {
+    out = out.replace(new RegExp(looseRe(value.trim()), 'gi'), token);
+  }
+  return out;
+}
+
+const FREE_TEXT = ['sender_kind', 'deadline_reason', 'action', 'summary'];
+/** Facts the on-device model wrote from the RAW letter can quote names; tokenize them before anything leaves. */
+export function redactFacts(facts, map) {
+  if (!facts) return facts;
+  const out = { ...facts };
+  for (const k of FREE_TEXT) if (typeof out[k] === 'string') {
+    const known = tokenizeKnown(out[k], map);
+    out[k] = applyEntities(known, { names: nameCandidates(known) }, map); // a name the map never saw
+  }
+  return out;
 }
 
 // ---- Scoring helpers -------------------------------------------------------

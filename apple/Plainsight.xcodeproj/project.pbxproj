@@ -18,6 +18,8 @@
 		83D2E7CCCB1D40D98817E4AA /* Samples.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5AED7098603E8E60E85EA56 /* Samples.swift */; };
 		90E5850F38C9CEC25D77F307 /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = 6DCDC184BE74EA0C9CDEFC58 /* GoogleService-Info.plist */; };
 		A1FED248460F2DA6A963F341 /* FirebaseAILogic in Frameworks */ = {isa = PBXBuildFile; productRef = 3CEB3ECC201E8DE2076CEA52 /* FirebaseAILogic */; };
+		A459C110685573DF07F1400C /* FirebaseRemoteConfig in Frameworks */ = {isa = PBXBuildFile; productRef = A6B6AAECC86EF40ACC35855D /* FirebaseRemoteConfig */; };
+		B20EEF1CE1F07D90D21C1A56 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 733EBA9C5833AA2A219D0316 /* Assets.xcassets */; };
 		CB7804E0913D0FE673ACBF40 /* LetterAI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5659F14D6C2608329FADAAE7 /* LetterAI.swift */; };
 		DFD413BC651CBB94E87F29D4 /* Autotest.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA452C50581AF04209ECE1C3 /* Autotest.swift */; };
 		F2BB209201113893143DCDA6 /* TextReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5941CC213F39FD9AA20001DC /* TextReader.swift */; };
@@ -35,6 +37,7 @@
 		5659F14D6C2608329FADAAE7 /* LetterAI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LetterAI.swift; sourceTree = "<group>"; };
 		5941CC213F39FD9AA20001DC /* TextReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextReader.swift; sourceTree = "<group>"; };
 		6DCDC184BE74EA0C9CDEFC58 /* GoogleService-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = "GoogleService-Info.plist"; sourceTree = "<group>"; };
+		733EBA9C5833AA2A219D0316 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A5AED7098603E8E60E85EA56 /* Samples.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Samples.swift; sourceTree = "<group>"; };
 		AA452C50581AF04209ECE1C3 /* Autotest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Autotest.swift; sourceTree = "<group>"; };
 		AC7CB56ED2D0D00123779F3A /* Plainsight.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Plainsight.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -50,6 +53,7 @@
 			files = (
 				A1FED248460F2DA6A963F341 /* FirebaseAILogic in Frameworks */,
 				F5FAFB4DBB62C96B62B83DC3 /* FirebaseAppCheck in Frameworks */,
+				A459C110685573DF07F1400C /* FirebaseRemoteConfig in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -84,6 +88,7 @@
 		5B368257259B4E3312D61190 /* Plainsight */ = {
 			isa = PBXGroup;
 			children = (
+				733EBA9C5833AA2A219D0316 /* Assets.xcassets */,
 				AA452C50581AF04209ECE1C3 /* Autotest.swift */,
 				3FEA5B82C440FE987F08DFC9 /* LetterCase.swift */,
 				C090B286002A319EFBAB8C87 /* PlainsightApp.swift */,
@@ -136,6 +141,7 @@
 			packageProductDependencies = (
 				3CEB3ECC201E8DE2076CEA52 /* FirebaseAILogic */,
 				AB4817B22DD22D84B8F44D02 /* FirebaseAppCheck */,
+				A6B6AAECC86EF40ACC35855D /* FirebaseRemoteConfig */,
 			);
 			productName = Plainsight;
 			productReference = AC7CB56ED2D0D00123779F3A /* Plainsight.app */;
@@ -183,6 +189,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B20EEF1CE1F07D90D21C1A56 /* Assets.xcassets in Resources */,
 				90E5850F38C9CEC25D77F307 /* GoogleService-Info.plist in Resources */,
 				54885FD05D7AA016B5846813 /* benefits-renewal.jpg in Resources */,
 				6D58E3092ECBC8870E973CD4 /* court-summons.jpg in Resources */,
@@ -281,6 +288,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				CURRENT_PROJECT_VERSION = 1;
@@ -370,6 +378,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				CURRENT_PROJECT_VERSION = 1;
@@ -437,6 +446,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 1F83F7728E3620561EAF7851 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
 			productName = FirebaseAILogic;
+		};
+		A6B6AAECC86EF40ACC35855D /* FirebaseRemoteConfig */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 1F83F7728E3620561EAF7851 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseRemoteConfig;
 		};
 		AB4817B22DD22D84B8F44D02 /* FirebaseAppCheck */ = {
 			isa = XCSwiftPackageProductDependency;

@@ -1,0 +1,6 @@
+{
+  "indexes": [],
+  "fieldOverrides": [
+    { "collectionGroup": "shares", "fieldPath": "expiresAt", "ttl": true, "indexes": [] }
+  ]
+}

@@ -13,15 +13,16 @@ const signIn = async () => auth.currentUser || (await signInAnonymously(auth)).u
 const newCode = () => [...crypto.getRandomValues(new Uint8Array(10))].map((b) => ALPHABET[b % 32]).join('');
 const norm = (s) => s.toLowerCase().replace(/\s+/g, ' ').trim();
 
-/** Throws if any value the device redacted is still present in the text about to be shared. */
-export function assertRedacted(redactedText, entries) {
-  const text = norm(redactedText);
+/** Throws if any value the device redacted is still present in anything about to leave the device. */
+export function assertRedacted(redactedText, entries, facts = {}) {
+  const text = norm([redactedText, ...Object.values(facts || {}).filter((v) => typeof v === 'string')].join(' \n '));
   const leaks = entries.map((e) => norm(e.value)).filter((v) => v.length > 2 && text.includes(v));
   if (leaks.length) throw new Error(`Refusing to share: ${leaks.length} private detail(s) still visible.`);
 }
 
+// `facts` must already be tokenized (redactFacts); this re-checks it along with the text.
 export async function createShare({ redactedText, entries, facts, recount, region, lang }) {
-  assertRedacted(redactedText, entries);
+  assertRedacted(redactedText, entries, facts);
   const user = await signIn();
   const code = newCode();
   const clip = (s, n) => String(s || '').slice(0, n);

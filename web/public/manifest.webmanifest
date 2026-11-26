@@ -1,0 +1,3 @@
+{ "name": "Plainsight", "short_name": "Plainsight", "description": "Understand official letters with on-device AI that hides your name and numbers before anything reaches the cloud.",
+  "start_url": "/", "display": "standalone", "background_color": "#F5F2EA", "theme_color": "#1E4A3E",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }, { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }] }

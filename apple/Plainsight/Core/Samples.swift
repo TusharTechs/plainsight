@@ -35,10 +35,9 @@ enum Samples {
             Payment may be made to Harborview Property Group LLC, attention Daniel Whitcomb, by calling (559) 555-0142. Reference: Unit Ledger #HV-20931.
             """
         },
+        // Like a real summons: a counting rule but no due date. The app asks when the papers were served.
         Sample(id: "court-summons", title: "Eviction court summons") {
-            let served = day(-1)
-            let due = DeadlineCheck.count(n: 10, kind: .court, start: served, region: "California")?.deadline ?? day(14)
-            return """
+            """
             SUMMONS (CITACION JUDICIAL)
             UNLAWFUL DETAINER - EVICTION
 
@@ -48,9 +47,9 @@ enum Samples {
             Superior Court of California, County of Los Angeles
             Case Number: 26UDBK04417
 
-            You have 10 COURT DAYS after this summons and legal papers are served on you to file a written response at this court and have a copy served on the plaintiff. Date served: \(long(served)). Your response must be filed by \(long(due)).
+            You have 10 COURT DAYS after this summons and legal papers are served on you to file a written response at this court and have a copy served on the plaintiff. A letter or phone call will not protect you. Your written response must be in proper legal form if you want the court to hear your case.
 
-            If you do not file a response on time, you may lose the case by default and you may be evicted without further warning.
+            If you do not file your response on time, you may lose the case by default, and your wages, money and property may be taken without further warning from the court. If you cannot pay the filing fee, ask the court clerk for a fee waiver form.
 
             Premises: 902 W. Olive Ave, Unit 12, Burbank, CA 91506
             Plaintiff's attorney phone: (818) 555-0177
