@@ -105,7 +105,7 @@ export function safeFacts(f) {
   const out = { ...f };
   if (LEAVE.test(out.deadline_reason || '')) out.deadline_reason = Number(out.amount_due) > 0 ? 'Pay the rent owed' : 'Respond to the notice';
   if (LEAVE.test(out.action || '')) out.action = out.action.replace(/,?\s*(?:or|and\/or)\s+(?:to\s+)?(?:move out|vacate|leave|deliver up possession|surrender)[^.,;]*/gi, '').trim();
-  if (LEAVE.test(out.action || '')) out.action = Number(out.amount_due) > 0 ? 'Pay the rent owed by the deadline, or get help from legal aid right away.' : 'Respond by the deadline, or get help from legal aid right away.';
+  if (LEAVE.test(out.action || '') || (out.action || '').trim().split(/\s+/).length < 3) out.action = Number(out.amount_due) > 0 ? 'Pay the rent owed by the deadline, or get help from legal aid right away.' : 'Respond by the deadline, or get help from legal aid right away.';
   return out;
 }
 

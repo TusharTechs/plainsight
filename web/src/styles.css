@@ -240,3 +240,6 @@ footer p { margin: 0; }
 .served-done { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; color: var(--muted); margin: 10px 2px; font-size: 15px; } .served-done b { color: var(--ink); }
 .deviceside .chips { margin: 8px 0 0; } .deviceside .chip { font-size: 13px; padding: 3px 10px; display: inline-flex; gap: 4px; align-items: center; }
 .confirm .row { justify-content: flex-start; }
+.add-detail { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 0 0 14px; font-size: 14px; color: var(--muted); }
+.add-detail input { flex: 1 1 180px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+.add-detail button { padding: 7px 12px; }

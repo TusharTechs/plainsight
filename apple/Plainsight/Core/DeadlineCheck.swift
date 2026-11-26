@@ -37,7 +37,7 @@ enum DeadlineCheck {
     static func iso(_ d: Date) -> String { isoFormatter.string(from: d) }
 
     private static func written(_ s: String) -> Date? {
-        for fmt in ["MMMM d, yyyy", "MMMM d yyyy"] {
+        for fmt in ["MMMM d, yyyy", "MMMM d yyyy", "MMM d, yyyy", "M/d/yyyy"] {
             let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = fmt
             if let d = f.date(from: s) { return d }
         }
@@ -53,17 +53,26 @@ enum DeadlineCheck {
     /// `start` is nil when the letter prints no start date (a real summons never says when it was served).
     static func rule(in text: String) -> (n: Int, kind: DeadlineRecount.Kind, start: String?, afterService: Bool)? {
         let flat = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        guard let m = firstMatch("\\b(?:within|you have|have)\\s+(?:([a-z]+)\\s*)?\\(?(\\d{1,3})?\\)?\\s*(court|business|calendar)?\\s*days?\\b", flat) else { return nil }
-        guard let n = Int(m[2]) ?? words[m[1].lowercased()] else { return nil }
-        let tailStart = flat.range(of: m[0])?.lowerBound ?? flat.startIndex
-        let tail = String(flat[tailStart...].prefix(260)).lowercased()
+        // The rule must count from the notice or from service; other "you have N days" sentences are ignored.
+        let service = "\\bafter (service|being served|you (are|were) served)|\\bare served\\b|\\bserved (on|upon) you\\b|\\bof (service of )?this notice\\b|\\bafter (the )?(date of )?(this )?notice\\b"
+        guard let re = try? NSRegularExpression(pattern: "\\b(?:within|you have|have)\\s+(?:([a-z]+)\\s*)?\\(?(\\d{1,3})?\\)?\\s*(court|business|calendar)?\\s*days?\\b", options: [.caseInsensitive]) else { return nil }
+        let ns = flat as NSString
+        var found: (m: [String], tail: String)?
+        for r in re.matches(in: flat, range: NSRange(location: 0, length: ns.length)) {
+            let g = (0..<r.numberOfRanges).map { r.range(at: $0).location == NSNotFound ? "" : ns.substring(with: r.range(at: $0)) }
+            guard Int(g[2]) ?? words[g[1].lowercased()] != nil else { continue }
+            let rest = ns.substring(from: r.range.location)
+            let sentence = String(rest.prefix(300).split(separator: ".", maxSplits: 1).first ?? "").lowercased()
+            if sentence.range(of: service, options: .regularExpression) != nil { found = (g, sentence); break }
+        }
+        guard let (m, tail) = found, let n = Int(m[2]) ?? words[m[1].lowercased()] else { return nil }
         let kind: DeadlineRecount.Kind = m[3].lowercased() == "court" || tail.contains("judicial holidays") || tail.contains("court holidays") ? .court
             : m[3].lowercased() == "business" || tail.contains("excluding saturdays") || tail.contains("excluding weekends") ? .business : .calendar
-        let startMatch = firstMatch("(date served|served on|date of service)\\s*:?\\s*([a-z]+ \\d{1,2},? 20\\d\\d)", flat)
-            ?? firstMatch("(date of notice|notice date|dated)\\s*:?\\s*([a-z]+ \\d{1,2},? 20\\d\\d)", flat)
-            ?? firstMatch("(date)\\s*:\\s*([a-z]+ \\d{1,2},? 20\\d\\d)", flat)
-        let start = startMatch.flatMap { written($0[2]) }.map(iso)
-        return (n, kind, start, tail.contains("served") || tail.contains("service"))
+        let date = "([a-z]+\\.? \\d{1,2},? 20\\d\\d|\\d{1,2}/\\d{1,2}/20\\d\\d)"
+        let startMatch = firstMatch("\\b(date served|served on|date of service)\\s*:?\\s*\(date)", flat)
+            ?? firstMatch("\\b(date of notice|notice date|dated)\\s*:?\\s*\(date)", flat)
+        let start = startMatch.flatMap { written($0[2].replacingOccurrences(of: ".", with: "")) }.map(iso)
+        return (n, kind, start, tail.contains("serv"))
     }
 
     static func count(n: Int, kind: DeadlineRecount.Kind, start: String, region: String) -> (deadline: String, days: [DeadlineRecount.Day])? {

@@ -3,6 +3,7 @@
 import { getAuth, signInAnonymously } from 'firebase/auth';
 import { getFirestore, doc, setDoc, getDoc, deleteDoc, serverTimestamp, Timestamp } from 'firebase/firestore';
 import { app } from './firebase.js';
+import { nameParts } from './redact.js';
 
 const auth = getAuth(app);
 const db = getFirestore(app);
@@ -16,7 +17,8 @@ const norm = (s) => s.toLowerCase().replace(/\s+/g, ' ').trim();
 /** Throws if any value the device redacted is still present in anything about to leave the device. */
 export function assertRedacted(redactedText, entries, facts = {}) {
   const text = norm([redactedText, ...Object.values(facts || {}).filter((v) => typeof v === 'string')].join(' \n '));
-  const leaks = entries.map((e) => norm(e.value)).filter((v) => v.length > 2 && text.includes(v));
+  const has = (v) => new RegExp(`(?<![\\p{L}\\p{N}])${v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'u').test(text);
+  const leaks = [...entries, ...nameParts(entries)].map((e) => norm(e.value)).filter((v) => v.length > 2 && has(v));
   if (leaks.length) throw new Error(`Refusing to share: ${leaks.length} private detail(s) still visible.`);
 }
 

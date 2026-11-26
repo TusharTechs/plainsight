@@ -33,7 +33,7 @@ struct Facts: Codable, Sendable, Equatable {
             if f.deadlineReason.range(of: leave, options: [.regularExpression, .caseInsensitive]) != nil { f.deadlineReason = pay ? "Pay the rent owed" : "Respond to the notice" }
             if f.action.range(of: leave, options: [.regularExpression, .caseInsensitive]) != nil {
                 f.action = f.action.replacingOccurrences(of: ",?\\s*(or|and/or)\\s+(to\\s+)?(move out|vacate|leave|deliver up possession|surrender)[^.,;]*", with: "", options: [.regularExpression, .caseInsensitive]).trimmingCharacters(in: .whitespaces)
-                if f.action.range(of: leave, options: [.regularExpression, .caseInsensitive]) != nil {
+                if f.action.range(of: leave, options: [.regularExpression, .caseInsensitive]) != nil || f.action.split(separator: " ").count < 3 {
                     f.action = pay ? "Pay the rent owed by the deadline, or get help from legal aid right away." : "Respond by the deadline, or get help from legal aid right away."
                 }
             }

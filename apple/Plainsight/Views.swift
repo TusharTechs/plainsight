@@ -181,7 +181,7 @@ struct CaseView: View {
             }
             if c.confirmed == false {
                 DatePicker("Correct date", selection: Binding(get: { Dates.parse(c.deadline ?? "") ?? .now }, set: {
-                    let df = DateFormatter(); df.dateFormat = "yyyy-MM-dd"; c.confirmedDeadline = df.string(from: $0) }), displayedComponents: .date)
+                    c.confirmedDeadline = DeadlineCheck.iso($0) }), displayedComponents: .date)
                 Button("Save") { c.confirmed = true }.buttonStyle(.borderedProminent)
             }
         }
@@ -194,7 +194,7 @@ struct CaseView: View {
             AnimatedLetter(raw: c.read?.text ?? "", entries: c.map.entries, label: category)
             DisclosureGroup("What Gemini would receive", isExpanded: $showText) {
                 VStack(alignment: .leading, spacing: 6) {
-                    if let sf = c.safeFacts {
+                    if let sf = c.sentFacts {
                         Text("Facts (redacted)").font(.caption.weight(.semibold)).foregroundStyle(cloudBlue)
                         Text("\(sf.deadlineReason) · \(sf.action) · \(sf.summary)").font(.caption.monospaced())
                     }

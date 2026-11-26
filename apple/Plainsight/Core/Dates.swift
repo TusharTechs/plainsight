@@ -22,7 +22,8 @@ enum Dates {
     static func lines(for iso: String, in lines: [ReadLetter.Line]) -> [ReadLetter.Line] {
         guard let d = parse(iso) else { return [] }
         let c = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: d)
-        let month = DateFormatter().monthSymbols[c.month! - 1].lowercased()
+        let en = DateFormatter(); en.locale = Locale(identifier: "en_US_POSIX") // letters are in English whatever the device language
+        let month = en.monthSymbols[c.month! - 1].lowercased()
         let (y, m, day) = (c.year!, c.month!, c.day!)
         let pats = ["\(month) \(day) \(y)", "\(month.prefix(3)) \(day) \(y)", "\(day) \(month) \(y)",
                     "\(m)/\(day)/\(y)", String(format: "%02d/%02d/%d", m, day, y)]

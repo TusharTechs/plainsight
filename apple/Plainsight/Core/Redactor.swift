@@ -26,12 +26,13 @@ enum Redactor {
     private static let dash = "\\s.\\-\u{2010}-\u{2015}"
     private static let patterns: [(String, String, NSRegularExpression.Options)] = [
         ("EMAIL", "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", []),
-        ("DOB", "\\bDOB[:\\s]*\\d{1,2}/\\d{1,2}/\\d{2,4}", [.caseInsensitive]),
-        ("ID", "\\b(?:Account|Acct|Case\\s*(?:No\\.?|Number)|Client\\s*ID|Student\\s*ID|Tenant\\s*ID|Lease\\s*No\\.?|Unit\\s*Ledger)\\s*[#:.]?\\s*[A-Z0-9][A-Z0-9\\-]{3,}(?:[ \\t](?=[A-Z0-9-]*\\d)[A-Z0-9\\-]{2,})?", [.caseInsensitive]),
+        ("DOB", "\\b(?:DOB|D\\.O\\.B\\.|Date of birth|Birth ?date)[:\\s]*\\d{1,2}/\\d{1,2}/\\d{2,4}", [.caseInsensitive]),
+        ("SSN", "\\b\\d{3}-\\d{2}-\\d{4}\\b", []),
+        ("ID", "\\b(?:(?:Account|Acct|Member|Policy|Claim|Patient|Client|Student|Tenant|Customer)(?:\\s*(?:No\\.?|Number|ID|#))?|Case\\s*(?:No\\.?|Number)|Lease\\s*No\\.?|Unit\\s*Ledger)\\s*[#:.]?\\s*(?=[A-Z0-9-]*\\d)[A-Z0-9][A-Z0-9\\-]{3,}(?:[ \\t](?=[A-Z0-9-]*\\d)[A-Z0-9\\-]{2,})?", [.caseInsensitive]),
         ("CASE", "\\b\\d{2}[A-Z]{2,6}\\d{3,}\\b", []),
         ("PHONE", "\\(?\\b[\\dSOIlB]{3}\\)?[\(dash)]*[\\dSOIlB]{3}[\(dash)]*\\n?\\s*[\\dSOIlB]{3}\\d\\b", []),
         ("PHONE", "(?:\\(\\s*[\\dSOIlB]{2,4}\\s*\\)[\\s.\\-]*)?\\b\\d{3}[\(dash)]*\\n?\\s*\\d{4}\\b", []),
-        ("ADDRESS", "\\b\\d{1,5}\\s+(?:[NSEW]\\.?\\s+)?[A-Z][A-Za-z.\\-]*(?:\\s+[A-Z][A-Za-z.\\-]*){0,3}\\s+(?:Rd|Road|St|Street|Ave|Avenue|Blvd|Boulevard|Dr|Drive|Way|Loop|Ln|Lane|Ct|Court|Pl|Place|Concourse|Ter|Terrace)\\.?(?:,?\\s*(?:Apt|Unit|Suite|#)\\s*[\\w-]+)?(?:[,\\n]\\s*[A-Z][A-Za-z ]+,\\s*[A-Z]{2}\\s*\\d{5})?", []),
+        ("ADDRESS", "\\b\\d{1,5}\\s+(?:[NSEW]\\.?\\s+)?[A-Z][A-Za-z.\\-]*(?:\\s+[A-Z][A-Za-z.\\-]*){0,3}\\s+(?:Road|Rd|Street|St|Avenue|Ave|Boulevard|Blvd|Drive|Dr|Way|Loop|Lane|Ln|Court|Ct|Place|Pl|Concourse|Terrace|Ter)\\b\\.?(?:,?\\s*(?:Apt\\.?|Apartment|Unit|Suite|Ste\\.?|#)\\s*[\\w-]+)?(?:[,\\n]\\s*[A-Z][A-Za-z ]+,\\s*[A-Z]{2}\\s*\\d{5})?", []),
         ("ZIP", "\\b[A-Z][A-Za-z ]+,\\s*[A-Z]{2}\\s+\\d{5}\\b", []),
     ]
 
@@ -57,7 +58,7 @@ enum Redactor {
         let list = entities.flatMap { cat, vals in vals.map { (cat, $0.trimmingCharacters(in: .whitespaces)) } }
             .filter { $0.1.count > 2 }.sorted { $0.1.count > $1.1.count }
         return list.reduce(text) { acc, item in
-            guard let re = try? NSRegularExpression(pattern: loose(item.1), options: [.caseInsensitive]) else { return acc }
+            guard let re = try? NSRegularExpression(pattern: word(item.1), options: [.caseInsensitive]) else { return acc }
             return replace(acc, re) { map.token(item.0.uppercased(), $0) }
         }
     }
@@ -70,16 +71,40 @@ enum Redactor {
             .replacingOccurrences(of: "-", with: "-\\s*")
     }
 
+    /// Whole-word version: "Ana" must not match inside "Management" or a placeholder.
+    static func word(_ v: String) -> String { "(?<![\\p{L}\\p{N}])(?:\(loose(v)))(?![\\p{L}\\p{N}])" }
+
+    /// Distinctive single words of hidden names ("Whitcomb" from "Daniel Whitcomb"), so "Mr. Whitcomb" can't slip through.
+    static func nameParts(_ entries: [TokenMap.Entry]) -> [TokenMap.Entry] {
+        let generic: Set<String> = ["llc", "inc", "corp", "group", "property", "properties", "holdings", "rentals", "company", "realty"]
+        return entries.filter { $0.token.hasPrefix("{PEOPLE_") || $0.token.hasPrefix("{NAMES_") || $0.token.hasPrefix("{ORGANIZATIONS_") }.flatMap { e in
+            e.value.replacingOccurrences(of: "-\\s+", with: "-", options: .regularExpression)
+                .split(whereSeparator: { $0.isWhitespace || $0 == "," }).flatMap { w -> [String] in
+                    let clean = w.trimmingCharacters(in: CharacterSet(charactersIn: ".,;:"))
+                    return [clean] + (clean.contains("-") ? clean.split(separator: "-").map(String.init) : [])
+                }
+                .filter { $0.count >= 3 && !stop.contains($0.prefix(1).uppercased() + $0.dropFirst().lowercased()) && !generic.contains($0.lowercased()) }
+                .map { TokenMap.Entry(token: e.token, value: $0) }
+        }
+    }
+
+    /// Replaces every value already in the token map (and leftover name pieces) inside a text.
+    static func tokenizeKnown(_ s: String, map: TokenMap) -> String {
+        var out = rules(s, map: map)
+        let vals = (map.entries.filter { $0.value.trimmingCharacters(in: .whitespaces).count > 2 } + nameParts(map.entries)).sorted { $0.value.count > $1.value.count }
+        for e in vals {
+            if let re = try? NSRegularExpression(pattern: word(e.value.trimmingCharacters(in: .whitespacesAndNewlines)), options: [.caseInsensitive]) {
+                out = re.stringByReplacingMatches(in: out, range: NSRange(out.startIndex..., in: out), withTemplate: NSRegularExpression.escapedTemplate(for: e.token))
+            }
+        }
+        return out
+    }
+
     /// Facts the on-device model wrote from the RAW letter can quote names: tokenize every known value,
     /// any rule-matched identifier and any new name-like phrase before the facts leave the device.
     static func redactFacts(_ f: Facts, map: TokenMap) -> Facts {
         func clean(_ s: String) -> String {
-            var out = rules(s, map: map)
-            for e in map.entries.sorted(by: { $0.value.count > $1.value.count }) where e.value.trimmingCharacters(in: .whitespaces).count > 2 {
-                if let re = try? NSRegularExpression(pattern: loose(e.value.trimmingCharacters(in: .whitespacesAndNewlines)), options: [.caseInsensitive]) {
-                    out = re.stringByReplacingMatches(in: out, range: NSRange(out.startIndex..., in: out), withTemplate: NSRegularExpression.escapedTemplate(for: e.token))
-                }
-            }
+            let out = tokenizeKnown(s, map: map)
             return apply(["NAMES": nameCandidates(out)], to: out, map: map)
         }
         var r = f
@@ -102,7 +127,7 @@ enum Redactor {
     private static let labels = ["to", "tenant", "patient", "defendant", "plaintiff", "parent/guardian", "guardian", "dear", "attention", "owner/agent", "agent", "questions"]
         .map { w in "(?:\(w)|\(w.prefix(1).uppercased() + w.dropFirst())|\(w.uppercased()))" }.joined(separator: "|")
     private static let labelRe = try! NSRegularExpression(pattern: "\\b(?:\(labels))\\s*:?\\s+((?:[A-Z][A-Za-z'\\-]+ ?){2,4})")
-    private static let capsRe = try! NSRegularExpression(pattern: "\\b(?:[A-Z][a-z'\\-]+|[A-Z]{2,})(?:[ \\t]+(?:[A-Z][a-z'\\-]+|[A-Z]{2,}|LLC|Inc\\.?|Corp\\.?|&)){1,3}\\b")
+    private static let capsRe = try! NSRegularExpression(pattern: "(?<![\\p{L}])(?:\\p{Lu}[\\p{Ll}'\\-]+|\\p{Lu}{2,})(?:[ \\t]+(?:\\p{Lu}[\\p{Ll}'\\-]+|\\p{Lu}{2,}|LLC|Inc\\.?|Corp\\.?|&)){1,3}\\b")
 
     static func nameCandidates(_ input: String) -> [String] {
         let text = input.replacingOccurrences(of: "(\\w)-\\s*\\n\\s*(\\w)", with: "$1-$2", options: .regularExpression)

@@ -29,22 +29,35 @@ function parseWrittenDate(s) {
   return m ? new Date(+m[3], MONTHS.indexOf(m[1].toLowerCase()), +m[2]) : null;
 }
 
+const DATE = '([a-z]+\\.? \\d{1,2},? 20\\d\\d|\\d{1,2}/\\d{1,2}/20\\d\\d)';
+const parseAnyDate = (s) => {
+  const m = /^(\d{1,2})\/(\d{1,2})\/(20\d\d)$/.exec(s.trim());
+  return m ? new Date(+m[3], +m[1] - 1, +m[2]) : parseWrittenDate(s.replace('.', ''));
+};
+// The rule must count from the notice or from service ("within 3 days after service of this notice",
+// "10 court days after ... are served on you"). Other "you have N days" sentences (e.g. "to report
+// changes") are not deadline rules and are ignored.
+const SERVICE = /\bafter (?:service|being served|you (?:are|were) served)|\bare served\b|\bserved (?:on|upon) you\b|\bof (?:service of )?this notice\b|\bafter (?:the )?(?:date of )?(?:this )?notice\b/i;
+
 /** Reads the counting rule and the start date from the letter's own text. Returns null if there isn't one. */
 export function findRule(text) {
   const flat = text.replace(/\s+/g, ' ');
-  const m = /\b(?:within|you have|have)\s+(?:([a-z]+)\s*)?\(?(\d{1,3})?\)?\s*(court|business|calendar)?\s*days?\b/i.exec(flat);
-  if (!m) return null;
-  const n = m[2] ? +m[2] : WORDNUM[(m[1] || '').toLowerCase()];
-  if (!n) return null;
-  const tail = flat.slice(m.index, m.index + 260).toLowerCase();
-  const kind = m[3]?.toLowerCase() === 'court' || /judicial holidays|court holidays/.test(tail) ? 'court'
-    : m[3]?.toLowerCase() === 'business' || /excluding saturdays|excluding weekends/.test(tail) ? 'business' : 'calendar';
-  const startLabel = /(date served|served on|date of service)\s*:?\s*([a-z]+ \d{1,2},? 20\d\d)/i.exec(flat)
-    || /(date of notice|notice date|dated)\s*:?\s*([a-z]+ \d{1,2},? 20\d\d)/i.exec(flat)
-    || /(date)\s*:\s*([a-z]+ \d{1,2},? 20\d\d)/i.exec(flat);
-  const start = startLabel ? parseWrittenDate(startLabel[2]) : null;
-  // No start date printed (a real summons never says when it was served): the app asks the person.
-  return { n, kind, start: start ? iso(start) : null, startLabel: startLabel?.[1] || null, afterService: /\bserved\b|service/i.test(tail) };
+  const re = /\b(?:within|you have|have)\s+(?:([a-z]+)\s*)?\(?(\d{1,3})?\)?\s*(court|business|calendar)?\s*days?\b/gi;
+  for (const m of flat.matchAll(re)) {
+    const n = m[2] ? +m[2] : WORDNUM[(m[1] || '').toLowerCase()];
+    if (!n) continue;
+    const end = flat.indexOf('.', m.index + m[0].length);
+    const sentence = flat.slice(m.index, end < 0 ? m.index + 260 : Math.min(end + 1, m.index + 300)).toLowerCase();
+    if (!SERVICE.test(sentence)) continue;
+    const kind = m[3]?.toLowerCase() === 'court' || /judicial holidays|court holidays/.test(sentence) ? 'court'
+      : m[3]?.toLowerCase() === 'business' || /excluding saturdays|excluding weekends/.test(sentence) ? 'business' : 'calendar';
+    const startLabel = new RegExp(`\\b(date served|served on|date of service)\\s*:?\\s*${DATE}`, 'i').exec(flat)
+      || new RegExp(`\\b(date of notice|notice date|dated)\\s*:?\\s*${DATE}`, 'i').exec(flat);
+    const start = startLabel ? parseAnyDate(startLabel[2]) : null;
+    // No start date printed (a real summons never says when it was served): the app asks the person.
+    return { n, kind, start: start ? iso(start) : null, startLabel: startLabel?.[1] || null, afterService: /serv/.test(sentence) };
+  }
+  return null;
 }
 
 /** Counts n days after start, skipping weekends and/or holidays per the rule. Returns the day-by-day trail. */

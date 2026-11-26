@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { readImage, cropLines, warmUp } from './core/ocr.js';
-import { regexRedact, applyEntities, nameCandidates, redactFacts, TokenMap } from './core/redact.js';
+import { regexRedact, applyEntities, nameCandidates, redactFacts, tokenizeKnown, TokenMap } from './core/redact.js';
 import { deviceModelStatus, prepareDeviceModel, extractOnDevice, findEntitiesOnDevice, extractFromRedacted, explainInCloud, explainRequest, findOfficialHelp, urgencyFor, modelName } from './core/ai.js';
 import { daysUntil, formatLong, linesForDate, reminderIcs } from './core/dates.js';
 import { enqueue, drain, pending } from './core/queue.js';
@@ -11,6 +11,7 @@ import { LANGS, t as strings } from './i18n.js';
 import { Icon, Logo, HeroArt, HowItWorks, Badge, Steps, AnimatedLedger, DeadlineCheck, Rights, ServedCard, SentView, HelpText, ShareCard, CaseworkerView } from './components.jsx';
 
 const REGIONS = ['California', 'New York', 'Texas', 'Illinois', 'Other US state'];
+const RECOUNT_TYPES = ['eviction_notice', 'court_summons', 'termination_notice', 'lease_violation'];
 const PROMPT_LANGUAGE = { en: 'English', es: 'Spanish', hi: 'Hindi', zh: 'Simplified Chinese', vi: 'Vietnamese' };
 const savedLang = () => { try { return localStorage.getItem('plainsight.lang') || 'en'; } catch { return 'en'; } };
 
@@ -56,10 +57,17 @@ export default function App() {
   const [place, setPlace] = useState('');
   const imgRef = useRef(null);
   const deviceRef = useRef(null);
+  const caseRef = useRef(null);   // id of the letter on screen; late results for an old letter are dropped
+  const explainRun = useRef(0);   // latest explanation request; older streams are ignored
+  const [extra, setExtra] = useState('');
   const [shareCode, setShareCode] = useState(() => location.pathname.match(/^\/c\/([A-HJ-NP-Z2-9]{10})$/i)?.[1]?.toUpperCase() || null);
   const [openCode, setOpenCode] = useState('');
-  const goHome = () => { setShareCode(null); setCase(null); history.pushState(null, '', '/'); };
-  const update = (patch) => setCase((prev) => ({ ...prev, ...(typeof patch === 'function' ? patch(prev) : patch) }));
+  const closeCase = () => { setCase((prev) => { if (prev?.imageUrl) URL.revokeObjectURL(prev.imageUrl); return null; }); caseRef.current = null; setSteps([]); };
+  const goHome = () => { setShareCode(null); closeCase(); history.pushState(null, '', '/'); };
+  // Every update names the letter it belongs to, so a slow step for a closed letter can't leak into a new one.
+  const updateFor = (id) => (patch) => setCase((prev) => (prev && prev.id === id ? { ...prev, ...(typeof patch === 'function' ? patch(prev) : patch) } : prev));
+  const update = (patch) => updateFor(caseRef.current)(patch);
+  const stepFor = (id) => (...a) => { if (caseRef.current === id) step(...a); };
   const step = (key, state, extra = {}) => setSteps((s) => {
     const i = s.findIndex((x) => x.key === key);
     const n = { ...(i >= 0 ? s[i] : {}), key, label: L[key], state, ...extra };
@@ -77,9 +85,11 @@ export default function App() {
   useEffect(() => {
     if (!online || !pending().length) return;
     drain(async (job) => {
-      const r = await explainInCloud(job);
-      setCase((prev) => prev?.id === job.caseId ? { ...prev, explanation: r.json, explanationSource: r.source, explanationModel: r.model, explanationMs: r.ms, explanationLang: job.langCode, sentPrompt: r.prompt, queued: false } : prev);
-    });
+      try {
+        const r = await explainInCloud(job);
+        setCase((prev) => prev?.id === job.caseId ? { ...prev, explanation: r.json, explanationSource: r.source, explanationModel: r.model, explanationMs: r.ms, explanationLang: job.langCode, sentPrompt: r.prompt, queued: false } : prev);
+      } catch (e) { setCase((prev) => prev?.id === job.caseId ? { ...prev, queued: false, explainError: true } : prev); throw e; }
+    }, (job) => caseRef.current === job.caseId);
   }, [online]);
 
   async function prepare() {
@@ -92,18 +102,20 @@ export default function App() {
   async function onFile(file) {
     if (!file) return;
     const id = crypto.randomUUID(), imageUrl = URL.createObjectURL(file);
+    closeCase(); caseRef.current = id;
     setCase({ id, imageUrl, stage: 'reading' }); setSteps([]);
+    const update = updateFor(id), step = stepFor(id);
     scrollTo({ top: 0, behavior: 'smooth' });
     const status = await deviceRef.current; // don't route on a stale "checking" state
     step('stepRead', 'active', { engine: 'device' });
     const t0 = performance.now();
     let ocr;
     try { ocr = await readImage(file); } catch { step('stepRead', 'failed'); update({ readError: true }); return; }
+    if (ocr.text.replace(/\s+/g, '').length < 40) { step('stepRead', 'failed'); update({ readError: true }); return; } // blank or unreadable photo
     step('stepRead', 'done', { note: L.lines(ocr.lines.length), ms: performance.now() - t0, model: 'Tesseract OCR' });
     const map = new TokenMap();
     const base = regexRedact(ocr.text, map).text;
-    const rule = findRule(ocr.text);
-    update({ ocr, rawText: ocr.text, map, needsServed: !!(rule && !rule.start && rule.afterService) });
+    update({ ocr, rawText: ocr.text, map, rule: findRule(ocr.text) });
 
     const review = (extra = {}) => {
       const suggestions = nameCandidates(base);
@@ -122,23 +134,28 @@ export default function App() {
     const ent = await findEntitiesOnDevice(ocr.text).catch(() => null);
     if (!ent) { step('stepHide', 'failed'); review({ factsPending: !!ex.error }); return; } // let the person check names
     // Union with rule-based name suggestions: a model can miss a name; over-hiding costs less than a leak.
-    const redacted = applyEntities(base, { ...ent.json, names: nameCandidates(base) }, map);
+    // Then hide any leftover piece of a hidden name ("Mr. Whitcomb" after "Daniel Whitcomb").
+    const redacted = tokenizeKnown(applyEntities(base, { ...ent.json, names: nameCandidates(base) }, map), map);
     update({ redacted, redactionMode: 'nano', stage: 'result' });
     step('stepHide', 'done', { note: L.protectedN(map.entries().length), ms: ent.ms, model: ent.model });
-    if (ex.error) await findDeadlinesFromRedacted(redacted); // Nano couldn't extract: fall back on redacted text only
+    if (ex.error) await findDeadlinesFromRedacted(redacted, id); // Nano couldn't extract: fall back on redacted text only
   }
 
   async function finishReview() {
     const names = c.suggestions.filter((s) => c.accepted.has(s));
-    const redacted = applyEntities(c.baseRedacted, { names }, c.map);
+    const redacted = tokenizeKnown(applyEntities(c.baseRedacted, { names }, c.map), c.map);
     update({ redacted, redactionMode: c.facts ? 'nano-review' : 'review', stage: 'result' });
     step('stepReview', 'done', { note: L.hiddenN(names.length) });
     if (c.facts) return;
-    if (!online) { step('stepFactsRedacted', 'failed', { note: L.needsAI }); return; }
-    await findDeadlinesFromRedacted(redacted);
+    if (!online) { update({ factsError: true }); step('stepFactsRedacted', 'failed', { note: L.needsAI }); return; } // retried on reconnect
+    await findDeadlinesFromRedacted(redacted, c.id);
   }
 
-  async function findDeadlinesFromRedacted(redacted) {
+  // Back online with a letter still waiting for its deadline: try again (redacted text only).
+  useEffect(() => { if (online && c?.factsError && !c.facts && c.redacted) findDeadlinesFromRedacted(c.redacted, c.id); }, [online]);
+
+  async function findDeadlinesFromRedacted(redacted, id = caseRef.current) {
+    const update = updateFor(id), step = stepFor(id);
     step('stepFactsRedacted', 'active', { engine: 'cloud' });
     update({ factsError: null });
     const ex = await extractFromRedacted(redacted).catch((e) => ({ error: e }));
@@ -150,17 +167,21 @@ export default function App() {
 
   // Locate the source of the deadline in the photo so the person can confirm it.
   useEffect(() => {
-    if (!c?.facts?.deadline || c.needsServed || !c.ocr || c.deadlineCrop !== undefined || !imgRef.current) return;
+    if (!c?.facts?.deadline || needsServed || !c.ocr || c.deadlineCrop !== undefined || !imgRef.current) return;
     const img = imgRef.current;
     const go = () => update({ deadlineCrop: cropLines(img, linesForDate(c.facts.deadline, c.ocr.lines), c.ocr.lines) });
     img.complete ? go() : img.addEventListener('load', go, { once: true });
   }, [c?.facts?.deadline, c?.ocr]);
 
-  // Papers with a court-day rule and no printed date: the deadline is counted from the day they were served.
-  const served = useMemo(() => (c?.needsServed && c.servedOn ? deadlineFromService(c.rawText, c.servedOn, region) : null), [c?.needsServed, c?.servedOn, c?.rawText, region]);
-  const stated = c?.needsServed ? served?.computed : (c?.confirmedDeadline || c?.facts?.deadline || null);
-  const check = useMemo(() => (config.flag('deadline_check_enabled') && c?.rawText && stated && !c?.needsServed
-    ? doubleCheck(c.rawText, stated, region) : null), [c?.rawText, stated, region, c?.needsServed]);
+  // Papers with a court-day rule and no printed date (a real summons never prints one): the deadline is
+  // counted from the day they were served. A date the model "found" that isn't printed in the letter is ignored.
+  const needsServed = !!(c?.rule && !c.rule.start && c.rule.afterService && c.facts
+    && (!c.facts.deadline || linesForDate(c.facts.deadline, c.ocr?.lines || []).length === 0));
+  const served = useMemo(() => (needsServed && c.servedOn ? deadlineFromService(c.rawText, c.servedOn, region) : null), [needsServed, c?.servedOn, c?.rawText, region]);
+  const stated = needsServed ? served?.computed : (c?.confirmedDeadline || c?.facts?.deadline || null);
+  // Recounts only papers whose deadline is set by a counting rule (landlord notices and court papers).
+  const check = useMemo(() => (config.flag('deadline_check_enabled') && c?.rawText && stated && !needsServed && RECOUNT_TYPES.includes(c?.facts?.doc_type)
+    ? doubleCheck(c.rawText, stated, region) : null), [c?.rawText, stated, region, needsServed, c?.facts?.doc_type]);
   // Headline and reminder use the EARLIER of the stated and recounted dates, to be safe.
   const deadline = check?.status === 'letter-later' ? check.computed : stated;
   const left = deadline ? daysUntil(deadline) : null;
@@ -176,21 +197,24 @@ export default function App() {
   }
 
   async function explain() {
-    const job = buildJob();
+    const job = buildJob(), run = ++explainRun.current;
+    const update = updateFor(c.id), step = stepFor(c.id);
+    const live = (patch) => { if (explainRun.current === run) update(patch); }; // ignore an older, slower stream
     if (!online) { enqueue(job); update({ queued: true }); return; }
-    update({ explaining: true, explainError: null, partial: null, explanation: null, sentPrompt: explainRequest(job) }); step('stepExplain', 'active', { engine: 'cloud' });
+    update({ explaining: true, explainError: null, partial: null, explanation: null, explanationLang: lang, sentPrompt: explainRequest(job) }); step('stepExplain', 'active', { engine: 'cloud' });
     try {
-      const r = await explainInCloud({ ...job, onPartial: (p) => update({ partial: p }) });
-      update({ explanation: r.json, explanationSource: r.source, explanationModel: r.model, explanationMs: r.ms, explanationLang: lang, sentPrompt: r.prompt });
-      step('stepExplain', 'done', { ms: r.ms, model: r.model });
-    } catch { update({ explainError: true }); step('stepExplain', 'failed', { note: L.failedReach }); }
-    finally { update({ explaining: false, partial: null }); }
+      const r = await explainInCloud({ ...job, onPartial: (p) => live({ partial: p }) });
+      live({ explanation: r.json, explanationSource: r.source, explanationModel: r.model, explanationMs: r.ms, explanationLang: lang, sentPrompt: r.prompt });
+      if (explainRun.current === run) step('stepExplain', 'done', { ms: r.ms, model: r.model });
+    } catch { live({ explainError: true }); if (explainRun.current === run) step('stepExplain', 'failed', { note: L.failedReach }); }
+    finally { live({ explaining: false, partial: null }); }
   }
 
-  // Changing the language after an answer re-asks Gemini in the new language (same redacted text).
-  useEffect(() => { if (c?.explanation && c.explanationLang !== lang && online && !c.explaining) explain(); }, [lang]);
+  // Changing the language after an answer (or during one) re-asks Gemini in the new language.
+  useEffect(() => { if ((c?.explanation || c?.explaining) && c.explanationLang !== lang && online) explain(); }, [lang, online]);
 
   async function findHelp() {
+    const update = updateFor(c.id), step = stepFor(c.id);
     update({ helpLoading: true, helpError: null, helpPartial: '', helpPlace: place.trim() }); step('stepHelp', 'active', { engine: 'cloud' });
     try {
       const r = await findOfficialHelp({ docType: c.facts.doc_type, region, place: place.trim(), language: PROMPT_LANGUAGE[lang], onPartial: (t) => update({ helpPartial: t }) });
@@ -203,7 +227,7 @@ export default function App() {
   const A = strings(c?.explanationLang || lang); // headings follow the language the answer was written in
   const catLabel = (token) => L.cat[token.replace(/[{}]/g, '').replace(/_\d+$/, '')] || L.cat.other;
   const docLabel = (k) => L.docType[k] || L.docType.other;
-  const docType = c?.facts?.doc_type || (c?.needsServed ? 'court_summons' : null);
+  const docType = c?.facts?.doc_type || null;
 
   function speak() {
     const e = c.explanation; if (!e) return;
@@ -219,8 +243,9 @@ export default function App() {
 
   const pickFile = (e) => { onFile(e.target.files[0]); e.target.value = ''; };
   const deviceLabel = device === 'available' ? L.aiReady : device === 'checking' ? L.aiChecking : L.aiMissing;
-  const reasonText = (c?.facts?.deadline_reason ? restore(c.facts.deadline_reason) : L.respond).replace(/[.\s]+$/, '').replace(/^./, (x) => x.toUpperCase());
-  const showDeadlineCard = c?.facts && (!c.needsServed || served);
+  const canned = (t) => L.canned?.[t] || t; // fixed safety phrases from code are translated here
+  const reasonText = (c?.facts?.deadline_reason ? canned(restore(c.facts.deadline_reason)) : L.respond).replace(/[.\s]+$/, '').replace(/^./, (x) => x.toUpperCase());
+  const showDeadlineCard = c?.facts && (!needsServed || served);
 
   return (
     <div className="app">
@@ -275,12 +300,12 @@ export default function App() {
       {!shareCode && c && (
         <main id="main" className="case">
           <div className="topbar">
-            <button className="link" onClick={() => setCase(null)}>{L.newLetter}</button>
+            <button className="link" onClick={closeCase}>{L.newLetter}</button>
             <label className="region"><Icon name="pin" />{L.region} <select value={region} onChange={(e) => setRegion(e.target.value)}>{REGIONS.map((r) => <option key={r}>{r}</option>)}</select></label>
           </div>
           <img ref={imgRef} src={c.imageUrl} alt="" className="hidden-source" />
           <Steps steps={steps} L={L} />
-          {c.readError && <p className="error" role="alert">{L.errFriendly}</p>}
+          {c.readError && <p className="error" role="alert">{L.readFailed}</p>}
 
           {c.stage === 'review' && (
             <section className="card enter">
@@ -291,6 +316,11 @@ export default function App() {
                   onClick={() => update((p) => { const a = new Set(p.accepted); a.has(s) ? a.delete(s) : a.add(s); return { accepted: a }; })}>
                   {c.accepted.has(s) && <Icon name="lock" />}{s}</button>))}
               </div>
+              <form className="add-detail" onSubmit={(e) => { e.preventDefault(); const v = extra.trim(); if (v.length > 2) { update((p) => ({ suggestions: [...new Set([...p.suggestions, v])], accepted: new Set([...p.accepted, v]) })); setExtra(''); } }}>
+                <label htmlFor="add-detail">{L.addDetail}</label>
+                <input id="add-detail" value={extra} onChange={(e) => setExtra(e.target.value)} placeholder={L.addDetailHint} autoComplete="off" />
+                <button type="submit">{L.addBtn}</button>
+              </form>
               <button className="primary" onClick={finishReview}>{L.continue}</button>
             </section>
           )}
@@ -302,7 +332,7 @@ export default function App() {
             </section>
           )}
 
-          {c.needsServed && c.stage === 'result' && <ServedCard key={c.id} L={L} locale={locale} value={c.servedOn} onSave={(d) => update({ servedOn: d })} />}
+          {needsServed && c.stage === 'result' && <ServedCard key={c.id} L={L} locale={locale} value={c.servedOn} onSave={(d) => update({ servedOn: d })} />}
 
           {showDeadlineCard && (
             <section className={`card deadline enter ${left !== null && left <= 3 ? 'urgent' : ''}`} aria-labelledby="due-title">
@@ -315,7 +345,7 @@ export default function App() {
                 {check?.status === 'letter-later' && <p className="fine">{L.usingEarlier}</p>}
               </> : <h2 id="due-title" className="due calm">{L.noDeadline}</h2>}
               {c.facts.amount_due && Number(c.facts.amount_due) > 0 && <p className="amount">{L.amount}: <b>{Number(c.facts.amount_due).toLocaleString(locale, { style: 'currency', currency: 'USD' })}</b></p>}
-              <p>{translatedAction || restore(c.facts.action)}{translatedAction && <span className="fine"> · {L.translatedOnDevice}</span>}</p>
+              <p>{translatedAction || canned(restore(c.facts.action))}{translatedAction && <span className="fine"> · {L.translatedOnDevice}</span>}</p>
               {deadline && !served && c.deadlineCrop !== undefined && c.confirmed === undefined && (
                 <div className="confirm">
                   <p className="muted">{L.confirmQ}</p>
@@ -350,7 +380,7 @@ export default function App() {
             </section>
           )}
 
-          {c.redacted && c.facts && (!c.needsServed || served) && (
+          {c.redacted && c.facts && (!needsServed || served) && (
             <section className="card explain enter" aria-labelledby="explain-title">
               <h2 id="explain-title"><Icon name="spark" />{L.explainTitle}</h2>
               <div className="row controls">

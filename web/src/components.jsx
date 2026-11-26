@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { looseRe } from './core/redact.js';
+import { wordRe } from './core/redact.js';
 
 const reducedMotion = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -134,7 +134,7 @@ export function AnimatedLedger({ raw, entries, label, L }) {
     if (!text) return [];
     const vals = entries.filter((e) => e.value.trim().length > 1).sort((a, b) => b.value.length - a.value.length);
     if (!vals.length) return [{ text }];
-    const re = new RegExp(vals.map((v) => `(${looseRe(v.value.trim())})`).join('|'), 'gi');
+    const re = new RegExp(vals.map((v) => `(${wordRe(v.value.trim())})`).join('|'), 'giu');
     const out = []; let last = 0, order = 0;
     for (const m of text.matchAll(re)) {
       if (m.index > last) out.push({ text: text.slice(last, m.index) });
@@ -234,7 +234,7 @@ export function ServedCard({ L, value, onSave, locale }) {
         <button role="radio" aria-checked={other} className={`chip ${other ? 'on' : ''}`} onClick={() => setOther(true)}>{L.servedOther}</button>
         {other && <input type="date" aria-label={L.servedOther} max={isoDay(0)} value={pick} onChange={(e) => setPick(e.target.value)} />}
       </div>
-      <button className="primary" onClick={() => { onSave(pick); setEditing(false); }}><Icon name="calendar" />{L.servedCount}</button>
+      <button className="primary" disabled={!/^\d{4}-\d{2}-\d{2}$/.test(pick) || pick > isoDay(0)} onClick={() => { onSave(pick); setEditing(false); }}><Icon name="calendar" />{L.servedCount}</button>
       <p className="fine">{L.servedNote}</p>
     </section>
   );
