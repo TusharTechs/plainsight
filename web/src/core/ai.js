@@ -5,7 +5,7 @@
 //  find names/companies         raw text        ONLY_ON_DEVICE   (fallback: regex + user-reviewed suggestions)
 //  extract facts (no Nano)      redacted text   PREFER_ON_DEVICE (cloud fallback only ever sees redacted text)
 //  explain options              redacted text   ONLY_IN_CLOUD
-import { getGenerativeModel, InferenceMode } from 'firebase/ai';
+import { getGenerativeModel, InferenceMode, ResponseModality } from 'firebase/ai';
 import { ai, config, configReady, traced } from './firebase.js';
 
 // Why ONLY_ON_DEVICE (not PREFER_ON_DEVICE) for raw text: PREFER_ON_DEVICE silently falls back to the
@@ -205,4 +205,38 @@ function partialFields(text) {
     if (m) { try { out[k] = JSON.parse(`"${m[1].replace(/\\$/, '')}"`); } catch { /* mid-escape */ } }
   }
   return out;
+}
+
+// Read-aloud with a Gemini text-to-speech model. Only the REDACTED answer is sent: placeholders are spoken as
+// neutral words ("the name", "the address"), so real names never reach the voice service either.
+export const speakWithGemini = (args) => traced('speak_tts_cloud', () => speakRaw(args), { language: args.language });
+const TTS_DEFAULT = 'gemini-2.5-flash-preview-tts';
+async function speakRaw(args) {
+  await ready();
+  const name = config.string('tts_model');
+  try { return await speakWith(name, args); }
+  catch (e) { if (name === TTS_DEFAULT) throw e; return speakWith(TTS_DEFAULT, args); } // a bad Remote Config value can't break read-aloud
+}
+async function speakWith(modelName, { text, language }) {
+  const model = getGenerativeModel(ai, {
+    mode: InferenceMode.ONLY_IN_CLOUD,
+    inCloudParams: {
+      model: modelName,
+      generationConfig: { responseModalities: [ResponseModality.AUDIO], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Sulafat' } } } },
+    },
+  });
+  const t = performance.now();
+  const r = await model.generateContent(`Say this in ${language}, warmly, slowly and clearly, like a helpful caseworker:\n${text}`);
+  const audio = r.response.candidates?.[0]?.content?.parts?.find((p) => p.inlineData)?.inlineData;
+  if (!audio?.data) throw new Error('no audio');
+  const rate = Number(/rate=(\d+)/.exec(audio.mimeType || '')?.[1]) || 24000;
+  const pcm = Uint8Array.from(atob(audio.data), (ch) => ch.charCodeAt(0));
+  return { url: URL.createObjectURL(wav(pcm, rate)), source: r.response.inferenceSource, model: 'Gemini TTS', ms: Math.round(performance.now() - t) };
+}
+// 16-bit mono PCM -> WAV
+function wav(pcm, rate) {
+  const h = new DataView(new ArrayBuffer(44)), w = (o, s) => [...s].forEach((c, i) => h.setUint8(o + i, c.charCodeAt(0)));
+  w(0, 'RIFF'); h.setUint32(4, 36 + pcm.length, true); w(8, 'WAVE'); w(12, 'fmt '); h.setUint32(16, 16, true); h.setUint16(20, 1, true); h.setUint16(22, 1, true);
+  h.setUint32(24, rate, true); h.setUint32(28, rate * 2, true); h.setUint16(32, 2, true); h.setUint16(34, 16, true); w(36, 'data'); h.setUint32(40, pcm.length, true);
+  return new Blob([h, pcm], { type: 'audio/wav' });
 }

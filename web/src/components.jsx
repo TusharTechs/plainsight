@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { wordRe } from './core/redact.js';
+import { config } from './core/firebase.js';
 
 const reducedMotion = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -249,13 +250,60 @@ export function DeadlineCheck({ check, L, locale }) {
   );
 }
 
+/** Read-aloud. Online: a Gemini TTS voice, sent only text with no personal data (fixed rights text, or the
+ *  redacted answer with placeholders spoken as plain words). Offline or on error: the device's own voice. */
+export function Listen({ text, langName, locale, L, label }) {
+  const [state, setState] = useState({ phase: 'idle' });
+  const stop = useRef(() => {});
+  useEffect(() => () => stop.current(), []);
+  useEffect(() => { stop.current(); setState({ phase: 'idle' }); }, [text]);
+  const deviceVoice = () => {
+    const u = new SpeechSynthesisUtterance(text); u.lang = locale; u.onend = () => setState({ phase: 'idle' });
+    speechSynthesis.cancel(); speechSynthesis.speak(u); setState({ phase: 'playing', engine: 'device' });
+    stop.current = () => speechSynthesis.cancel();
+  };
+  async function play() {
+    if (state.phase !== 'idle') { stop.current(); setState({ phase: 'idle' }); return; }
+    if (!navigator.onLine || !config.flag('tts_enabled')) return deviceVoice();
+    setState({ phase: 'loading' });
+    let live = true, current = null;
+    stop.current = () => { live = false; current?.pause(); };
+    try {
+      const { speakWithGemini } = await import('./core/ai.js');
+      // Sentence-sized pieces, requested together and played in order, so the voice starts after the first one.
+      const parts = text.match(/[^.!?。！？]+[.!?。！？]*/g)?.map((x) => x.trim()).filter(Boolean)
+        .reduce((acc, x, i) => { const last = acc.at(-1); if (i > 1 && last && (last + ' ' + x).length < 140) acc[acc.length - 1] = last + ' ' + x; else acc.push(x); return acc; }, []) || [text]; // first piece is one short sentence, so the voice starts fast
+      const t0 = performance.now();
+      const jobs = parts.map((p) => speakWithGemini({ text: p, language: langName }));
+      for (const [i, job] of jobs.entries()) {
+        const r = await job; if (!live) return;
+        if (i === 0) setState({ phase: 'playing', engine: 'gemini', ms: performance.now() - t0 });
+        current = new Audio(r.url);
+        await new Promise((res, rej) => { current.onended = res; current.onerror = rej; current.play().catch(rej); });
+        if (!live) return;
+      }
+      setState({ phase: 'idle', engine: 'gemini' });
+    } catch { if (live) deviceVoice(); }
+  }
+  return (
+    <span className="listen">
+      <button className="link" onClick={play} disabled={state.phase === 'loading'}>
+        <Icon name="volume" />{state.phase === 'loading' ? L.voiceLoading : state.phase === 'playing' ? L.voiceStop : (label || L.read)}
+      </button>
+      {state.engine === 'gemini' && <span className="badge cloud"><Icon name="cloud" />{L.voiceGemini}{state.ms ? ` · ${(state.ms / 1000).toFixed(1)} s` : ''}</span>}
+    </span>
+  );
+}
+
 /** Vetted, on-device safety information for eviction notices and court papers (works offline, no model). */
-export function Rights({ docType, L }) {
+export function Rights({ docType, L, langName, locale }) {
   const items = docType === 'court_summons' ? L.rightsSummons : L.rightsEviction;
   const at = docType === 'court_summons' ? 1 : 0;
+  const spoken = [L.rightsTitle, ...items, L.stagesTitle, L.stages.join(', ')].join('. ');
   return (
     <section className="card rights enter" aria-labelledby="rights-title">
       <div className="row"><h2 id="rights-title"><Icon name="scale" />{L.rightsTitle}</h2><Badge source="rules" L={L} /></div>
+      {langName && <div className="row listen-row"><Listen text={spoken} langName={langName} locale={locale} L={L} label={L.listenRights} /></div>}
       <ul>{items.map((t) => <li key={t}><Icon name="check" size={16} />{t}</li>)}</ul>
       <h3 className="stages-title">{L.stagesTitle}</h3>
       <ol className="stages">{L.stages.map((s, i) => <li key={s} className={i === at ? 'now' : i < at ? 'past' : ''}><span>{s}</span></li>)}</ol>

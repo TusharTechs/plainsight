@@ -32,6 +32,8 @@ const DEFAULTS = {
   grounding_enabled: true,
   deadline_check_enabled: true,
   caseworker_share_enabled: true,
+  tts_enabled: true,
+  tts_model: 'gemini-2.5-flash-preview-tts',
 };
 const rc = getRemoteConfig(app);
 rc.settings.minimumFetchIntervalMillis = import.meta.env.DEV ? 60_000 : 3_600_000;

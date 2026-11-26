@@ -323,6 +323,7 @@ Object.assign(vi, {
 
 // ---- Safety, service date, showcase (pre-final review) ----
 Object.assign(en, {
+  voiceLoading: 'Preparing voice…', voiceStop: 'Stop', voiceGemini: 'Gemini voice · no personal data', listenRights: 'Listen to your rights',
   canned: {},
   addDetail: 'Something else to hide?', addDetailHint: 'e.g. a name we missed', addBtn: 'Hide it', readFailed: "We couldn't read this photo. Try again in good light, with the whole page flat and in focus.",
   change: 'Change',
@@ -356,6 +357,7 @@ Object.assign(en, {
   translatedOnDevice: 'Translated on this device',
 });
 Object.assign(es, {
+  voiceLoading: 'Preparando la voz…', voiceStop: 'Detener', voiceGemini: 'Voz de Gemini · sin datos personales', listenRights: 'Escuchar sus derechos',
   canned: {"File a written response": "Presentar una respuesta por escrito", "Pay the rent owed": "Pagar la renta que se debe", "Respond to the notice": "Responder al aviso", "File a written response (an Answer) with the court by the deadline, even if you cannot pay.": "Presente una respuesta por escrito (una \"Contestación\") en el tribunal antes de la fecha límite, aunque no pueda pagar.", "Pay the rent owed by the deadline, or get help from legal aid right away.": "Pague la renta que se debe antes de la fecha límite, o pida ayuda legal de inmediato.", "Respond by the deadline, or get help from legal aid right away.": "Responda antes de la fecha límite, o pida ayuda legal de inmediato."},
   addDetail: '¿Algo más que ocultar?', addDetailHint: 'p. ej. un nombre que no vimos', addBtn: 'Ocultar', readFailed: 'No pudimos leer esta foto. Intente de nuevo con buena luz, con la página completa, plana y enfocada.',
   change: 'Cambiar',
@@ -389,6 +391,7 @@ Object.assign(es, {
   translatedOnDevice: 'Traducido en este dispositivo',
 });
 Object.assign(hi, {
+  voiceLoading: 'आवाज़ तैयार हो रही है…', voiceStop: 'रोकें', voiceGemini: 'Gemini आवाज़ · कोई निजी जानकारी नहीं', listenRights: 'अपने अधिकार सुनें',
   canned: {"File a written response": "लिखित जवाब दाखिल करें", "Pay the rent owed": "बकाया किराया चुकाएँ", "Respond to the notice": "नोटिस का जवाब दें", "File a written response (an Answer) with the court by the deadline, even if you cannot pay.": "समय-सीमा तक अदालत में लिखित जवाब (\"Answer\") दाखिल करें, भले ही आप भुगतान न कर सकें।", "Pay the rent owed by the deadline, or get help from legal aid right away.": "समय-सीमा तक बकाया किराया चुकाएँ, या तुरंत कानूनी सहायता लें।", "Respond by the deadline, or get help from legal aid right away.": "समय-सीमा तक जवाब दें, या तुरंत कानूनी सहायता लें।"},
   addDetail: 'कुछ और छिपाना है?', addDetailHint: 'जैसे कोई नाम जो छूट गया', addBtn: 'छिपाएँ', readFailed: 'हम यह फ़ोटो नहीं पढ़ पाए। अच्छी रोशनी में, पूरा पन्ना सीधा और साफ़ रखकर फिर कोशिश करें।',
   change: 'बदलें',
@@ -422,6 +425,7 @@ Object.assign(hi, {
   translatedOnDevice: 'इस डिवाइस पर अनुवाद किया गया',
 });
 Object.assign(zh, {
+  voiceLoading: '正在准备语音…', voiceStop: '停止', voiceGemini: 'Gemini 语音 · 不含个人信息', listenRights: '收听您的权利',
   canned: {"File a written response": "提交书面答复", "Pay the rent owed": "支付欠缴的房租", "Respond to the notice": "回复通知", "File a written response (an Answer) with the court by the deadline, even if you cannot pay.": "即使付不起，也要在截止日期前向法院提交书面答复（\"Answer\"）。", "Pay the rent owed by the deadline, or get help from legal aid right away.": "在截止日期前支付欠缴的房租，或立即寻求法律援助。", "Respond by the deadline, or get help from legal aid right away.": "在截止日期前回复，或立即寻求法律援助。"},
   addDetail: '还有其他要隐藏的吗？', addDetailHint: '例如我们漏掉的名字', addBtn: '隐藏', readFailed: '无法读取这张照片。请在光线充足处重拍，让整页平整、清晰。',
   change: '更改',
@@ -455,6 +459,7 @@ Object.assign(zh, {
   translatedOnDevice: '已在此设备上翻译',
 });
 Object.assign(vi, {
+  voiceLoading: 'Đang chuẩn bị giọng đọc…', voiceStop: 'Dừng', voiceGemini: 'Giọng Gemini · không có dữ liệu cá nhân', listenRights: 'Nghe quyền của bạn',
   canned: {"File a written response": "Nộp văn bản trả lời", "Pay the rent owed": "Trả tiền thuê còn nợ", "Respond to the notice": "Trả lời thông báo", "File a written response (an Answer) with the court by the deadline, even if you cannot pay.": "Nộp văn bản trả lời (\"Answer\") tại tòa trước hạn chót, kể cả khi bạn không trả được tiền.", "Pay the rent owed by the deadline, or get help from legal aid right away.": "Trả tiền thuê còn nợ trước hạn chót, hoặc nhờ trợ giúp pháp lý ngay.", "Respond by the deadline, or get help from legal aid right away.": "Trả lời trước hạn chót, hoặc nhờ trợ giúp pháp lý ngay."},
   addDetail: 'Còn gì khác cần ẩn?', addDetailHint: 'ví dụ một cái tên chúng tôi bỏ sót', addBtn: 'Ẩn', readFailed: 'Chúng tôi không đọc được ảnh này. Hãy chụp lại nơi đủ sáng, với cả trang phẳng và rõ nét.',
   change: 'Thay đổi',

@@ -8,7 +8,7 @@ import { doubleCheck, findRule, deadlineFromService } from './core/deadlineCheck
 import { SAMPLES, sampleFile } from './core/samples.js';
 import { config } from './core/firebase.js';
 import { LANGS, t as strings } from './i18n.js';
-import { Picker, Icon, Logo, HeroArt, HowItWorks, Badge, Steps, AnimatedLedger, DeadlineCheck, Rights, ServedCard, SentView, HelpText, ShareCard, CaseworkerView } from './components.jsx';
+import { Listen, Picker, Icon, Logo, HeroArt, HowItWorks, Badge, Steps, AnimatedLedger, DeadlineCheck, Rights, ServedCard, SentView, HelpText, ShareCard, CaseworkerView } from './components.jsx';
 
 const REGIONS = ['California', 'New York', 'Texas', 'Illinois', 'Other US state'];
 const RECOUNT_TYPES = ['eviction_notice', 'court_summons', 'termination_notice', 'lease_violation'];
@@ -236,12 +236,9 @@ export default function App() {
   const docLabel = (k) => L.docType[k] || L.docType.other;
   const docType = c?.facts?.doc_type || null;
 
-  function speak() {
-    const e = c.explanation; if (!e) return;
-    const u = new SpeechSynthesisUtterance([e.headline, e.what_it_means, e.deadline_explained, ...e.next_steps].map(restore).join('. '));
-    u.lang = (LANGS.find((l) => l.code === (c.explanationLang || lang)) || LANGS[0]).locale;
-    speechSynthesis.cancel(); speechSynthesis.speak(u);
-  }
+  // What the voice reads: the REDACTED answer, each placeholder spoken as a plain word ("Name", "Address").
+  const spokenAnswer = c?.explanation ? [c.explanation.headline, c.explanation.what_it_means, c.explanation.deadline_explained, ...c.explanation.next_steps]
+    .join('. ').replace(/\{[A-Z]+_\d+\}/g, (t) => A.cat[t.replace(/[{}]/g, '').replace(/_\d+$/, '')] || A.cat.other) : '';
 
   function downloadReminder() {
     const ics = reminderIcs(deadline, 'Respond to your letter (Plainsight reminder)');
@@ -373,7 +370,7 @@ export default function App() {
 
           {(check || served) && <DeadlineCheck check={check || served} L={L} locale={locale} />}
 
-          {(docType === 'eviction_notice' || docType === 'court_summons') && <Rights docType={docType} L={L} />}
+          {(docType === 'eviction_notice' || docType === 'court_summons') && <Rights docType={docType} L={L} langName={PROMPT_LANGUAGE[lang]} locale={locale} />}
 
           {c.redacted && (
             <section className="card ledger enter" aria-labelledby="ledger-title">
@@ -409,7 +406,7 @@ export default function App() {
               {c.explainError && <p className="error" role="alert">{L.errFriendly}</p>}
               {c.explanation && (
                 <div className="answer enter" lang={c.explanationLang}>
-                  <div className="row"><Badge source={c.explanationSource} model={c.explanationModel} ms={c.explanationMs} L={L} /><button className="link" onClick={speak}><Icon name="volume" />{A.read}</button></div>
+                  <div className="row"><Badge source={c.explanationSource} model={c.explanationModel} ms={c.explanationMs} L={L} /><Listen text={spokenAnswer} langName={PROMPT_LANGUAGE[c.explanationLang || lang]} locale={(LANGS.find((l) => l.code === (c.explanationLang || lang)) || LANGS[0]).locale} L={A} /></div>
                   <h3>{restore(c.explanation.headline)}</h3>
                   <p>{restore(c.explanation.what_it_means)}</p>
                   <p><b>{A.aDeadline}:</b> {restore(c.explanation.deadline_explained)}</p>
