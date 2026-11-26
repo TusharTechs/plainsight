@@ -8,7 +8,7 @@ import { doubleCheck, findRule, deadlineFromService } from './core/deadlineCheck
 import { SAMPLES, sampleFile } from './core/samples.js';
 import { config } from './core/firebase.js';
 import { LANGS, t as strings } from './i18n.js';
-import { Icon, Logo, HeroArt, HowItWorks, Badge, Steps, AnimatedLedger, DeadlineCheck, Rights, ServedCard, SentView, HelpText, ShareCard, CaseworkerView } from './components.jsx';
+import { Picker, Icon, Logo, HeroArt, HowItWorks, Badge, Steps, AnimatedLedger, DeadlineCheck, Rights, ServedCard, SentView, HelpText, ShareCard, CaseworkerView } from './components.jsx';
 
 const REGIONS = ['California', 'New York', 'Texas', 'Illinois', 'Other US state'];
 const RECOUNT_TYPES = ['eviction_notice', 'court_summons', 'termination_notice', 'lease_violation'];
@@ -248,6 +248,8 @@ export default function App() {
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' })); a.download = 'plainsight-reminder.ics'; a.click();
   }
 
+  const langOptions = LANGS.map((l) => ({ value: l.code, label: l.name, lang: l.code }));
+  const pickLang = (code) => { warmTranslator(code); setLang(code); }; // runs inside the click: Chrome allows the translator download
   const pickFile = (e) => { onFile(e.target.files[0]); e.target.value = ''; };
   const deviceLabel = device === 'available' ? L.aiReady : device === 'checking' ? L.aiChecking : L.aiMissing;
   const canned = (t) => L.canned?.[t] || t; // fixed safety phrases from code are translated here
@@ -260,9 +262,7 @@ export default function App() {
       <header>
         <button className="brand" onClick={goHome} aria-label="Plainsight home"><Logo /> <span>Plainsight</span></button>
         <div className="status">
-          <label className="lang"><span className="sr-only">{L.language}</span>
-            <Icon name="translate" /><select value={lang} onChange={(e) => { warmTranslator(e.target.value); setLang(e.target.value); }}>{LANGS.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}</select>
-          </label>
+          <Picker className="lang" label={L.language} hideLabel icon="translate" value={lang} options={langOptions} onChange={pickLang} />
           <span className={`pill ${online ? 'ok' : 'off'}`}><Icon name={online ? 'wifi' : 'wifiOff'} />{online ? L.online : L.offline}</span>
           <span className={`pill ${device === 'available' ? 'ok' : 'info'}`} title={device === 'available' ? L.onDeviceTitle : L.aiMissingTitle}>
             <Icon name={device === 'available' ? 'chip' : 'shield'} />{deviceLabel}</span>
@@ -308,7 +308,7 @@ export default function App() {
         <main id="main" className="case">
           <div className="topbar">
             <button className="link" onClick={closeCase}>{L.newLetter}</button>
-            <label className="region"><Icon name="pin" />{L.region} <select value={region} onChange={(e) => setRegion(e.target.value)}>{REGIONS.map((r) => <option key={r}>{r}</option>)}</select></label>
+            <Picker className="region" label={L.region} icon="pin" value={region} options={REGIONS.map((r) => ({ value: r, label: r }))} onChange={setRegion} />
           </div>
           <img ref={imgRef} src={c.imageUrl} alt="" className="hidden-source" />
           <Steps steps={steps} L={L} />
@@ -391,7 +391,7 @@ export default function App() {
             <section className="card explain enter" aria-labelledby="explain-title">
               <h2 id="explain-title"><Icon name="spark" />{L.explainTitle}</h2>
               <div className="row controls">
-                <label>{L.language} <select value={lang} onChange={(e) => { warmTranslator(e.target.value); setLang(e.target.value); }}>{LANGS.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}</select></label>
+                <Picker label={L.language} icon="translate" value={lang} options={langOptions} onChange={pickLang} />
               </div>
               <SentView L={L} prompt={c.sentPrompt || explainRequest(buildJob())} entries={c.map.entries()} catLabel={catLabel} sent={!!c.explanation} />
               {!c.explanation && !c.queued && !c.explaining && (

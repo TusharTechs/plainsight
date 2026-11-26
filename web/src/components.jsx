@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { wordRe } from './core/redact.js';
 
 const reducedMotion = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -32,6 +32,55 @@ export function Icon({ name, size = 18, className = '' }) {
   return (
     <svg className={`icon ${className}`} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
       strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={PATHS[name]} /></svg>
+  );
+}
+
+/** Site-styled dropdown (replaces the OS menu). Accessible listbox: Enter/Space/arrows open it, arrows move,
+ *  Enter/Space choose, Escape or Tab close, a click outside closes. */
+export function Picker({ label, value, options, onChange, icon, hideLabel = false, className = '' }) {
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const id = useId(), root = useRef(null), btn = useRef(null), items = useRef([]);
+  const current = options.find((o) => o.value === value) || options[0];
+  useEffect(() => {
+    if (!open) return;
+    const away = (e) => { if (!root.current?.contains(e.target)) setOpen(false); };
+    document.addEventListener('pointerdown', away);
+    return () => document.removeEventListener('pointerdown', away);
+  }, [open]);
+  useEffect(() => { if (open) items.current[active]?.focus(); }, [open, active]);
+  const show = () => { setActive(Math.max(0, options.findIndex((o) => o.value === value))); setOpen(true); };
+  const choose = (o) => { setOpen(false); btn.current?.focus(); if (o.value !== value) onChange(o.value); };
+  const onListKey = (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); setActive((i) => Math.min(options.length - 1, i + 1)); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((i) => Math.max(0, i - 1)); }
+    else if (e.key === 'Home') { e.preventDefault(); setActive(0); }
+    else if (e.key === 'End') { e.preventDefault(); setActive(options.length - 1); }
+    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(options[active]); }
+    else if (e.key === 'Escape') { e.preventDefault(); setOpen(false); btn.current?.focus(); }
+    else if (e.key === 'Tab') setOpen(false);
+  };
+  return (
+    <div className={`picker ${open ? 'open' : ''} ${className}`} ref={root}>
+      {!hideLabel && <span className="picker-label" id={`${id}-l`}>{label}</span>}
+      <button type="button" ref={btn} className="picker-btn" aria-haspopup="listbox" aria-expanded={open}
+        aria-label={hideLabel ? `${label}: ${current.label}` : undefined} aria-labelledby={hideLabel ? undefined : `${id}-l ${id}-b`} id={`${id}-b`}
+        onClick={() => (open ? setOpen(false) : show())}
+        onKeyDown={(e) => { if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key)) { e.preventDefault(); show(); } }}>
+        {icon && <Icon name={icon} size={16} />}<span>{current.label}</span><svg className="chev" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+      </button>
+      {open && (
+        <ul className="picker-menu" role="listbox" aria-label={label} onKeyDown={onListKey}>
+          {options.map((o, i) => (
+            <li key={o.value} role="option" tabIndex={-1} aria-selected={o.value === value} lang={o.lang}
+              ref={(el) => { items.current[i] = el; }} className={i === active ? 'active' : ''}
+              onMouseEnter={() => setActive(i)} onClick={() => choose(o)}>
+              <span>{o.label}</span>{o.value === value && <Icon name="check" size={16} />}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -112,10 +161,12 @@ export function Steps({ steps, L }) {
         {steps.map((s) => (
           <li key={s.key} className={s.state}>
             <span className="dot" aria-hidden="true" />
-            <span className="label">{s.label}</span>
-            {s.engine && <span className={`where ${s.engine}`}><Icon name={where[s.engine][0]} size={14} />{s.model ? `${s.model} · ` : ''}{where[s.engine][1]}</span>}
-            {s.note && <em>{s.note}</em>}
-            {s.ms != null && <span className="ms">{(s.ms / 1000).toFixed(1)} s</span>}
+            <span className="step-main">
+              <span className="label">{s.label}</span>
+              {s.engine && <span className={`where ${s.engine}`}><Icon name={where[s.engine][0]} size={14} />{s.model ? `${s.model} · ` : ''}{where[s.engine][1]}</span>}
+              {s.note && <em>{s.note}</em>}
+            </span>
+            <span className="ms">{s.ms != null ? `${(s.ms / 1000).toFixed(1)} s` : ''}</span>
           </li>
         ))}
       </ol>
